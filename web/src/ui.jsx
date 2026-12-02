@@ -2,6 +2,7 @@ import { For, Show, createSignal, createEffect, onCleanup } from "solid-js";
 import { Portal } from "solid-js/web";
 import { mdiChevronDown, mdiCheck } from "@mdi/js";
 import { t } from "./i18n";
+import { details, setDetails, copy } from "./api";
 
 export const Icon = (p) => (
   <svg class={"icon " + (p.class || "")} viewBox="0 0 24 24" aria-hidden="true">
@@ -182,6 +183,24 @@ export function Dialogs() {
           </Modal>
         );
       }}
+    </Show>
+  );
+}
+
+/** The raw error and log behind a friendly message, with a copy button. */
+export function Details() {
+  return (
+    <Show when={details()}>
+      {(d) => (
+        <Modal onClose={() => setDetails(null)} class="details">
+          <header>
+            <span class="title">{d().title}</span>
+            <button class="btn ghost small" onClick={() => copy(d().text)}>{t("Copy")}</button>
+            <button class="btn ghost small" onClick={() => setDetails(null)}>{t("Close")}</button>
+          </header>
+          <pre>{d().text}</pre>
+        </Modal>
+      )}
     </Show>
   );
 }
