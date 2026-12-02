@@ -161,12 +161,16 @@ def cancel(job_id: int):
     return {"ok": True}
 
 
-@app.post("/api/jobs/{job_id}/retry")
-def retry(job_id: int):
-    store.x("UPDATE jobs SET status='queued', progress=0, error=NULL WHERE id=?", job_id)
-    worker.wake()
-    broadcast(job_id)
-    return {"ok": True}
+@app.post("/api/jobs/{job_id}/again")
+def again(job_id: int):
+    """A new job with the same link and options; the old one leaves the queue."""
+    old = store.get_job(job_id)
+    if not old or old["status"] in ("queued", "running"):
+        raise HTTPException(409, "still in the queue")
+    new = add_job({"url": old["url"], "opts": old["opts"], "title": old["title"], "thumb": old["thumb"]})
+    store.x("DELETE FROM jobs WHERE id=?", job_id)
+    detach_files()
+    return new
 
 
 @app.delete("/api/jobs/{job_id}")
@@ -265,6 +269,8 @@ def delete_file(file_id: int):
         os.remove(f["path"])
     (store.DATA / "thumbs" / f"{file_id}.jpg").unlink(missing_ok=True)
     store.x("DELETE FROM files WHERE id=?", file_id)
+    if f["job_id"] and store.get_job(f["job_id"]):
+        broadcast(f["job_id"])  # its queue row now shows the file as deleted
     return {"ok": True}
 
 

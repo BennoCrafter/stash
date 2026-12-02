@@ -119,8 +119,8 @@ def run(job):
 
 def finish(job, o, status, error):
     jid = job["id"]
-    store.x("UPDATE jobs SET status=?, error=?, progress=CASE WHEN ?='done' THEN 1 ELSE progress END, speed=NULL, eta=NULL WHERE id=?",
-            status, error, status, jid)
+    store.x("UPDATE jobs SET status=?, error=?, progress=CASE WHEN ?='done' THEN 1 ELSE progress END, speed=NULL, eta=NULL, "
+            "nfiles=(SELECT COUNT(*) FROM files WHERE job_id=?) WHERE id=?", status, error, status, jid, jid)
     cancelled.discard(jid)
     if o.get("target") == "device":
         store.evict_cache()

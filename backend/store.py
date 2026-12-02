@@ -44,6 +44,7 @@ DEFAULTS = {
     "preset": {"kind": "video", "quality": "1080", "container": "mp4", "audio_format": "mp3", "audio_quality": "0"},
     "password": "",  # sha256 hex, empty = no login
     "background": {"selected": "preset-sage", "list": []},  # web/src/background.jsx
+    "layout": "fixed",  # start page: fixed | scroll | split (Settings.jsx)
     **{f["key"]: f["default"] for f in FIELDS},
 }
 
@@ -123,7 +124,12 @@ def x(sql, *args):
 
 def job_dict(j):
     j["opts"] = json.loads(j["opts"])
-    j["files"] = q("SELECT id, path, size FROM files WHERE job_id=?", j["id"])
+    j["files"] = [f for f in q("SELECT id, path, size FROM files WHERE job_id=?", j["id"]) if os.path.exists(f["path"])]
+    # how many of the job's files are gone (deleted in the library, dropped from the cache);
+    # jobs from before nfiles existed count as one file
+    total = j.get("nfiles") or (1 if j["status"] == "done" else 0)
+    j["missing"] = max(total - len(j["files"]), 0) if j["status"] == "done" else 0
+    j["nfiles"] = total
     return j
 
 
@@ -156,5 +162,10 @@ def now():
 
 
 # columns added after the first release
-if "log" not in [r["name"] for r in q("PRAGMA table_info(jobs)")]:
+_columns = [r["name"] for r in q("PRAGMA table_info(jobs)")]
+if "log" not in _columns:
     x("ALTER TABLE jobs ADD COLUMN log TEXT")
+if "nfiles" not in _columns:
+    x("ALTER TABLE jobs ADD COLUMN nfiles INTEGER")
+    # finished jobs from before: as many files as they still list
+    x("UPDATE jobs SET nfiles=(SELECT COUNT(*) FROM files WHERE files.job_id=jobs.id) WHERE status='done'")
