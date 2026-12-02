@@ -1,5 +1,5 @@
 import { createSignal, onMount, Show, Switch, Match, onCleanup } from "solid-js";
-import { mdiTrayArrowDown, mdiPlayBoxMultipleOutline, mdiCogOutline } from "@mdi/js";
+import { mdiTrayArrowDown, mdiPlayBoxMultipleOutline, mdiCogOutline, mdiChartBoxOutline } from "@mdi/js";
 import { api, needLogin, setNeedLogin, toast, say, setDetails } from "./api";
 import { load, jobs, playing, setPlaying, settings, draftBackground } from "./state";
 import { Backdrop, find } from "./background";
@@ -9,10 +9,12 @@ import Player from "./Player";
 import Grab from "./Grab";
 import Library from "./Library";
 import Settings from "./Settings";
+import Stats from "./Stats";
 
 const TABS = [
   ["grab", "Grab", mdiTrayArrowDown],
   ["library", "Library", mdiPlayBoxMultipleOutline],
+  ["stats", "Statistics", mdiChartBoxOutline],
   ["settings", "Settings", mdiCogOutline],
 ];
 
@@ -65,6 +67,7 @@ export default function App() {
               <Switch>
                 <Match when={tab() === "grab"}><Grab /></Match>
                 <Match when={tab() === "library"}><Library /></Match>
+                <Match when={tab() === "stats"}><Stats /></Match>
                 <Match when={tab() === "settings"}><Settings /></Match>
               </Switch>
             </div>

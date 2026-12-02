@@ -895,21 +895,37 @@ main {
 }
 .usage {
   display: flex;
-  align-items: baseline;
-  gap: 6px;
+  flex-direction: column;
+  gap: 2px;
   padding: 0 8px 12px;
   border-bottom: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 0.85rem;
 }
 .usage b {
-  color: var(--text);
-  font-size: 1.15rem;
+  font-size: 1.35rem;
   font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 .usage small {
-  margin-left: auto;
   color: var(--faint);
+  font-size: 0.8rem;
+  font-weight: 650;
+}
+.filter-toggle {
+  display: none !important; /* phones only */
+  position: relative;
+}
+.filter-toggle.on {
+  color: var(--text);
+}
+.filter-toggle .dot {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
 }
 .filter h3 {
   margin: 0 0 4px 8px;
@@ -1507,6 +1523,179 @@ main {
   font-size: 0.8rem;
   font-weight: 700;
 }
+/* ---------- Statistics (Stats.jsx): one hue for amounts, status colours only with icon + word ---------- */
+.stats {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 16px;
+  border-radius: var(--r);
+  background: var(--surface);
+  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--line);
+  animation: rise 0.45s var(--ease) backwards;
+}
+.kpi:nth-child(2) {
+  animation-delay: 50ms;
+}
+.kpi:nth-child(3) {
+  animation-delay: 100ms;
+}
+.kpi:nth-child(4) {
+  animation-delay: 150ms;
+}
+.kpi span {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+.kpi b {
+  font-size: 1.7rem;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+.kpi small {
+  color: var(--faint);
+  font-size: 0.8rem;
+}
+.stats .card > .hint {
+  margin: 2px 0 14px;
+}
+.stats .card > h2 + .hbars,
+.stats .card > h2 + .empty {
+  margin-top: 14px;
+}
+.days {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 8px;
+}
+.days-max {
+  color: var(--faint);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+.days-plot {
+  position: relative;
+  display: flex;
+  align-items: flex-end;
+  gap: 2px; /* surface gap between bars */
+  height: 150px;
+  border-bottom: 1px solid var(--line); /* the baseline */
+}
+.day {
+  flex: 1;
+  height: 100%;
+  display: flex;
+  align-items: flex-end;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: default;
+}
+.day i {
+  width: 100%;
+  border-radius: 4px 4px 0 0; /* rounded at the data end, square on the baseline */
+  background: var(--green);
+  transition:
+    height 0.6s var(--ease),
+    background 0.15s;
+}
+.day i.zero {
+  height: 0 !important;
+}
+.day i.on {
+  background: #7fd6a0;
+}
+.day:focus-visible {
+  outline: none;
+}
+.tip {
+  position: absolute;
+  bottom: calc(100% + 6px);
+  transform: translateX(-50%);
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #263a33;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.4);
+  font-size: 0.8rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.days-axis {
+  grid-column: 2;
+  display: flex;
+  justify-content: space-between;
+  color: var(--faint);
+  font-size: 0.75rem;
+}
+.stat-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.hbars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.hbars li {
+  display: grid;
+  grid-template-columns: minmax(80px, 42%) 1fr auto;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.88rem;
+}
+.hb-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--muted);
+  font-weight: 650;
+}
+.hb-track {
+  height: 10px;
+  border-radius: 5px;
+  background: rgba(255, 255, 255, 0.07);
+  overflow: hidden;
+}
+.hb-track i {
+  display: block;
+  height: 100%;
+  border-radius: 0 5px 5px 0;
+  background: var(--green);
+  transition: width 0.7s var(--ease);
+}
+.hb-value {
+  min-width: 2ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+}
+.empty.small {
+  padding: 14px 0;
+  justify-content: flex-start;
+}
+
 /* ---------- Start page layout tiles ---------- */
 .layouts {
   display: flex;
@@ -1988,27 +2177,63 @@ main {
   .menu {
     display: block;
   }
-  /* filters become a sideways strip above the list */
+  /* filters fold away behind a button next to the search; open, each group is a row of chips */
   .library {
     grid-template-columns: minmax(0, 1fr);
   }
+  /* search bar, then the (folded) filters, then the list: library-main steps aside so all three line up */
+  .library-main {
+    display: contents;
+  }
+  .lib-bar {
+    order: -2;
+    margin-bottom: 0;
+  }
   .filters {
+    order: -1;
+  }
+  .filter-toggle {
+    display: inline-flex !important;
+  }
+  .filters {
+    display: none;
     position: static;
-    flex-direction: row;
-    gap: 14px;
-    overflow-x: auto;
-    padding: 10px;
+  }
+  .filters.open {
+    display: flex;
+    animation: rise 0.25s var(--ease);
   }
   .filter {
-    flex: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
-  .filters .reset {
-    flex: none;
-    align-self: flex-start;
-    order: -1; /* on phones the strip scrolls sideways: keep it at the start */
+  .filter h3 {
+    flex-basis: 100%;
+  }
+  .filter hr {
+    display: none;
   }
   .filter button {
-    padding: 4px 8px;
+    width: auto;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--raise);
+  }
+  .filter button small {
+    margin-left: 2px;
+  }
+  .bg-patterns {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .stat-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .kpi b {
+    font-size: 1.3rem;
   }
   .lib-bar {
     top: 70px;

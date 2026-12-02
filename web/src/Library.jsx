@@ -1,5 +1,5 @@
 import { createResource, createSignal, createMemo, For, Show, onCleanup } from "solid-js";
-import { mdiDownload, mdiPencil, mdiTrashCanOutline, mdiMagnify, mdiFolderOutline, mdiCellphone, mdiMusicNote, mdiFileVideoOutline, mdiCheckboxMultipleMarkedOutline, mdiClose, mdiFilterRemoveOutline } from "@mdi/js";
+import { mdiDownload, mdiPencil, mdiTrashCanOutline, mdiMagnify, mdiFolderOutline, mdiCellphone, mdiMusicNote, mdiFileVideoOutline, mdiCheckboxMultipleMarkedOutline, mdiClose, mdiFilterRemoveOutline, mdiFilterVariant } from "@mdi/js";
 import { api, say, bytes, saveToDevice } from "./api";
 import { settings, jobs, setPlaying } from "./state";
 import { t, lang } from "./i18n";
@@ -69,6 +69,7 @@ export default function Library() {
   const [editing, setEditing] = createSignal(null);
   const [selecting, setSelecting] = createSignal(false);
   const [picked, setPicked] = createSignal(new Set());
+  const [showFilters, setShowFilters] = createSignal(false); // phones: the filters fold away behind a button
 
   const kindOf = (f) => (AUDIO.test(f.name) ? "audio" : "video");
   const placeOf = (f) => (f.target === "device" ? "device" : f.target);
@@ -145,11 +146,11 @@ export default function Library() {
 
   return (
     <section class="library">
-      <aside class="filters">
+      <aside class="filters" classList={{ open: showFilters() }}>
         <div class="usage">
-          <b>{bytes(space(here())) || "0 B"}</b> {t("used")}
+          <b>{bytes(space(here())) || "0 B"}</b>
           <small>
-            {here().length} {t("files")}
+            {t("used")} · {here().length} {t("files")}
           </small>
         </div>
         <For each={filters()}>
@@ -189,6 +190,12 @@ export default function Library() {
                   <Icon path={mdiMagnify} />
                   <input class="input" type="search" placeholder={t("Search the library")} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
                 </label>
+                <button class="btn ghost icon-only filter-toggle" classList={{ on: showFilters() || filtered() }} onClick={() => setShowFilters(!showFilters())} title={t("Filters")} aria-expanded={showFilters()}>
+                  <Icon path={mdiFilterVariant} />
+                  <Show when={filtered()}>
+                    <i class="dot" />
+                  </Show>
+                </button>
                 <button class="btn ghost" onClick={() => setSelecting(true)} title={t("Select")}>
                   <Icon path={mdiCheckboxMultipleMarkedOutline} /> <span class="label">{t("Select")}</span>
                 </button>
