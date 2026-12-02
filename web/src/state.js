@@ -1,0 +1,30 @@
+import { createStore, reconcile } from "solid-js/store";
+import { api, saveToDevice } from "./api";
+
+export const [jobs, setJobs] = createStore([]);
+export const [settings, setSettings] = createStore({ targets: [], preset: {} });
+
+// Jobs started from this tab with "This device": their files get pushed to the browser when done.
+const forDevice = new Set();
+export const sendWhenDone = (id) => forDevice.add(id);
+
+function upsert(job) {
+  const i = jobs.findIndex((j) => j.id === job.id);
+  // reconcile keeps the row's identity, so a progress tick doesn't re-mount (and re-animate) it
+  if (i < 0) setJobs((js) => [job, ...js]);
+  else setJobs(i, reconcile(job));
+  if (job.status === "done" && forDevice.delete(job.id)) job.files.forEach((f) => saveToDevice(f.id));
+}
+
+export async function load() {
+  setSettings(reconcile(await api("/settings")));
+  setJobs(reconcile(await api("/jobs")));
+  const es = new EventSource("/api/events");
+  es.onmessage = (e) => upsert(JSON.parse(e.data));
+  // the browser reconnects by itself; refetch so nothing missed in between is lost
+  es.onopen = () => api("/jobs").then((js) => setJobs(reconcile(js)));
+}
+
+export function removeJob(id) {
+  setJobs((js) => js.filter((j) => j.id !== id));
+}

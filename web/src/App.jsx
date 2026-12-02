@@ -1,0 +1,95 @@
+import { createSignal, onMount, Show, Switch, Match, onCleanup } from "solid-js";
+import { mdiTrayArrowDown, mdiPlayBoxMultipleOutline, mdiCogOutline } from "@mdi/js";
+import { api, needLogin, setNeedLogin, toast, say } from "./api";
+import { load, jobs } from "./state";
+import { t, lang, switchLang } from "./i18n";
+import { Icon } from "./ui";
+import Grab from "./Grab";
+import Library from "./Library";
+import Settings from "./Settings";
+
+const TABS = [
+  ["grab", "Grab", mdiTrayArrowDown],
+  ["library", "Library", mdiPlayBoxMultipleOutline],
+  ["settings", "Settings", mdiCogOutline],
+];
+
+export default function App() {
+  const tabFromHash = () => (TABS.some(([id]) => "#" + id === location.hash) ? location.hash.slice(1) : "grab");
+  const [tab, setTab] = createSignal(tabFromHash());
+  const [ready, setReady] = createSignal(false);
+  const [scrolled, setScrolled] = createSignal(false);
+
+  const start = () => load().then(() => setReady(true), (e) => e.message !== "login" && say(e.message, true));
+  onMount(() => {
+    switchLang(lang());
+    start();
+    const onHash = () => setTab(tabFromHash());
+    const onScroll = () => setScrolled(scrollY > 8);
+    addEventListener("hashchange", onHash);
+    addEventListener("scroll", onScroll, { passive: true });
+    onCleanup(() => (removeEventListener("hashchange", onHash), removeEventListener("scroll", onScroll)));
+  });
+
+  const active = () => jobs.filter((j) => j.status === "running" || j.status === "queued").length;
+
+  return (
+    <>
+      <header class="top" classList={{ scrolled: scrolled() }}>
+        <a class="brand" href="#grab">
+          <img src="/icon.svg" alt="" /> Stash
+        </a>
+        <nav>
+          {TABS.map(([id, label, icon]) => (
+            <a href={"#" + id} classList={{ on: tab() === id }} aria-current={tab() === id ? "page" : undefined}>
+              <Icon path={icon} />
+              <span>{t(label)}</span>
+              {id === "grab" && <Show when={active()}><b class="badge">{active()}</b></Show>}
+            </a>
+          ))}
+        </nav>
+        <button class="lang" onClick={() => switchLang(lang() === "de" ? "en" : "de")} title={t("Language")}>
+          {lang() === "de" ? "DE" : "EN"}
+        </button>
+      </header>
+
+      <main>
+        <Show when={!needLogin()} fallback={<Login onDone={() => (setNeedLogin(false), start())} />}>
+          <Show when={ready()}>
+            <div class="view" data-tab={tab()}>
+              <Switch>
+                <Match when={tab() === "grab"}><Grab /></Match>
+                <Match when={tab() === "library"}><Library /></Match>
+                <Match when={tab() === "settings"}><Settings /></Match>
+              </Switch>
+            </div>
+          </Show>
+        </Show>
+      </main>
+
+      <Show when={toast()}>
+        {(m) => <div class="toast" classList={{ bad: m().bad }} role="status">{m().text}</div>}
+      </Show>
+    </>
+  );
+}
+
+function Login(p) {
+  const [pw, setPw] = createSignal("");
+  async function submit(e) {
+    e.preventDefault();
+    try {
+      await api("/login", { method: "POST", body: { password: pw() } });
+      p.onDone();
+    } catch (err) {
+      say(err.message, true);
+    }
+  }
+  return (
+    <form class="card login" onSubmit={submit}>
+      <img src="/icon.svg" alt="" />
+      <input class="input big" type="password" autocomplete="current-password" placeholder={t("Password")} value={pw()} onInput={(e) => setPw(e.currentTarget.value)} autofocus />
+      <button class="btn primary">{t("Log in")}</button>
+    </form>
+  );
+}
