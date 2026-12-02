@@ -2,7 +2,7 @@ import { createSignal, onCleanup, Show } from "solid-js";
 import { mdiClose, mdiMusicNote, mdiPlay, mdiPause, mdiRewind15, mdiFastForward15, mdiVolumeHigh, mdiVolumeOff, mdiFullscreen, mdiDownload } from "@mdi/js";
 import { duration, saveToDevice } from "./api";
 import { t } from "./i18n";
-import { Icon, Modal, Thumb } from "./ui";
+import { Icon, Modal, Thumb, closeTop } from "./ui";
 
 export const AUDIO = /\.(mp3|m4a|opus|flac|ogg|wav|aac)$/i;
 
@@ -16,7 +16,7 @@ export default function Player(p) {
         <button class="btn ghost small" onClick={() => saveToDevice(p.file.id)} title={t("Save to device")}>
           <Icon path={mdiDownload} /> {t("Download")}
         </button>
-        <button class="btn ghost icon-only" onClick={p.onClose} title={t("Back")}>
+        <button class="btn ghost icon-only" onClick={closeTop} title={t("Back")}>
           <Icon path={mdiClose} />
         </button>
       </header>
@@ -35,6 +35,11 @@ function Controls(p) {
   const [time, setTime] = createSignal(0);
   const [length, setLength] = createSignal(0);
   const [muted, setMuted] = createSignal(m.muted);
+  const toggleMute = () => {
+    if (!m.stashMute) return (m.muted = !m.muted); // video: the element mutes itself
+    m.stashMute(!muted());
+    setMuted(!muted());
+  };
   const [rate, setRate] = createSignal(1);
   const on = (ev, fn) => {
     m.addEventListener(ev, fn);
@@ -44,7 +49,7 @@ function Controls(p) {
   on("pause", () => setPaused(true));
   on("timeupdate", () => setTime(m.currentTime));
   on("durationchange", () => setLength(m.duration || 0));
-  on("volumechange", () => setMuted(m.muted));
+  on("volumechange", () => !m.stashMute && setMuted(m.muted));
 
   const toggle = () => (m.paused ? m.play() : m.pause());
   const skip = (s) => (m.currentTime = Math.min(Math.max(m.currentTime + s, 0), length()));
@@ -57,6 +62,7 @@ function Controls(p) {
     if (e.key === " ") toggle();
     else if (e.key === "ArrowLeft") skip(-15);
     else if (e.key === "ArrowRight") skip(15);
+    else if (e.key === "m") toggleMute();
     else return;
     e.preventDefault();
   };
@@ -66,13 +72,13 @@ function Controls(p) {
   const pct = () => (length() ? (time() / length()) * 100 : 0);
   return (
     <div class="controls">
-      <button class="ctl" onClick={() => skip(-15)} title="-15 s"><Icon path={mdiRewind15} /></button>
+      <button class="ctl" onClick={() => skip(-15)} title="-15 s (←)"><Icon path={mdiRewind15} /></button>
       <button class="ctl main" onClick={toggle} title={paused() ? t("Play") : t("Pause")}><Icon path={paused() ? mdiPlay : mdiPause} /></button>
-      <button class="ctl" onClick={() => skip(15)} title="+15 s"><Icon path={mdiFastForward15} /></button>
+      <button class="ctl" onClick={() => skip(15)} title="+15 s (→)"><Icon path={mdiFastForward15} /></button>
       <span class="time">{duration(time()) || "0:00"}</span>
       <input class="seek" type="range" min="0" max={length() || 0} step="0.1" value={time()} style={{ "--pct": pct() + "%" }} onInput={(e) => (m.currentTime = +e.currentTarget.value)} aria-label={t("Position")} />
       <span class="time">{duration(length()) || "0:00"}</span>
-      <button class="ctl" onClick={() => (m.muted = !m.muted)} title={t("Mute")}><Icon path={muted() ? mdiVolumeOff : mdiVolumeHigh} /></button>
+      <button class="ctl" onClick={toggleMute} title={t("Mute") + " (M)"}><Icon path={muted() ? mdiVolumeOff : mdiVolumeHigh} /></button>
       <button class="ctl rate" onClick={nextRate} title={t("Speed")}>{rate()}×</button>
       <Show when={p.video}>
         <button class="ctl" onClick={() => m.requestFullscreen?.() || m.webkitEnterFullscreen?.()} title={t("Fullscreen")}><Icon path={mdiFullscreen} /></button>
@@ -88,20 +94,26 @@ function Vinyl(p) {
 
   function setup(audio) {
     p.ref(audio);
-    // the analyser taps the element's output; created on first play because browsers want a user gesture
+    // Wire the analyser up before anything plays: rerouting a playing element is what crackled at the start.
+    // The player opens from a click, so the browser allows the AudioContext here.
+    ctx = new AudioContext();
+    const analyser = ctx.createAnalyser();
+    analyser.fftSize = 128;
+    analyser.smoothingTimeConstant = 0.82;
+    const gain = ctx.createGain(); // fade-in
+    const volume = ctx.createGain(); // mute: the element's own muted flag lags once Web Audio has the sound
+    ctx.createMediaElementSource(audio).connect(gain).connect(volume).connect(analyser).connect(ctx.destination);
+    audio.stashMute = (on) => volume.gain.setTargetAtTime(on ? 0 : 1, ctx.currentTime, 0.01);
+    draw(analyser);
     audio.addEventListener("play", () => {
-      if (!ctx) {
-        ctx = new AudioContext();
-        const analyser = ctx.createAnalyser();
-        analyser.fftSize = 128;
-        analyser.smoothingTimeConstant = 0.82;
-        ctx.createMediaElementSource(audio).connect(analyser).connect(ctx.destination);
-        draw(analyser);
-      }
       ctx.resume();
+      // a short fade-in instead of a hard start
+      gain.gain.setValueAtTime(0, ctx.currentTime);
+      gain.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.15);
       setPlaying(true);
     });
     audio.addEventListener("pause", () => setPlaying(false));
+    audio.addEventListener("canplay", () => audio.play().catch(() => {}), { once: true });
   }
 
   function draw(analyser) {
@@ -143,7 +155,7 @@ function Vinyl(p) {
         </div>
       </div>
       <canvas class="viz" ref={canvas} />
-      <audio src={p.src} autoplay ref={setup} />
+      <audio src={p.src} preload="auto" ref={setup} />
     </div>
   );
 }
