@@ -1,12 +1,14 @@
 import { For, Show } from "solid-js";
-import { mdiClose, mdiRefresh, mdiTrashCanOutline, mdiCheck, mdiAlertCircleOutline, mdiDownload, mdiTrayFull, mdiFileVideoOutline } from "@mdi/js";
-import { api, say, bytes, saveToDevice } from "./api";
+import { mdiClose, mdiRefresh, mdiTrashCanOutline, mdiCheck, mdiAlertCircleOutline, mdiDownload, mdiTrayFull, mdiFileVideoOutline, mdiTextBoxOutline } from "@mdi/js";
+import { api, say, bytes, saveToDevice, explain, setDetails } from "./api";
 import { jobs, setJobs, removeJob, setPlaying } from "./state";
 import { t } from "./i18n";
 import { Icon } from "./ui";
 import Row from "./Row";
 
 const act = (path, method = "POST") => api(path, { method }).catch((e) => say(e.message, true));
+// the friendly line on top, then the raw error and yt-dlp's log
+const showLog = (j) => setDetails({ title: j.title || j.url, text: [j.error, j.log].filter(Boolean).join("\n\n") });
 const busy = (j) => j.status === "queued" || j.status === "running";
 
 export default function Queue() {
@@ -55,33 +57,19 @@ export default function Queue() {
                     <span>{j.opts.target === "device" ? t("This device") : j.opts.kind === "audio" ? j.opts.audio_format?.toUpperCase() : j.opts.quality && (j.opts.quality === "best" ? t("Best") : j.opts.quality + "p")}</span>
                   </>
                 }
-                actions={
-                  <>
-                    <Show when={j.status === "done" && j.files.length === 1}>
-                      <button class="btn ghost icon-only" title={t("Save to device")} onClick={() => saveToDevice(j.files[0].id)}>
-                        <Icon path={mdiDownload} />
-                      </button>
-                    </Show>
-                    <Show when={busy(j)}>
-                      <button class="btn ghost icon-only" title={t("Cancel")} onClick={() => act(`/jobs/${j.id}/cancel`)}>
-                        <Icon path={mdiClose} />
-                      </button>
-                    </Show>
-                    <Show when={j.status === "error" || j.status === "cancelled"}>
-                      <button class="btn ghost icon-only" title={t("Retry")} onClick={() => act(`/jobs/${j.id}/retry`)}>
-                        <Icon path={mdiRefresh} />
-                      </button>
-                    </Show>
-                    <Show when={!busy(j)}>
-                      <button class="btn ghost icon-only" title={t("Remove")} onClick={() => act(`/jobs/${j.id}`, "DELETE").then(() => removeJob(j.id))}>
-                        <Icon path={mdiTrashCanOutline} />
-                      </button>
-                    </Show>
-                  </>
-                }
+                actions={[
+                  j.status === "done" && j.files.length === 1 && { icon: mdiDownload, label: t("Save to device"), run: () => saveToDevice(j.files[0].id) },
+                  busy(j) && { icon: mdiClose, label: t("Cancel"), run: () => act(`/jobs/${j.id}/cancel`) },
+                  (j.status === "error" || j.status === "cancelled") && { icon: mdiRefresh, label: t("Retry"), run: () => act(`/jobs/${j.id}/retry`) },
+                  j.log && { icon: mdiTextBoxOutline, label: t("Details"), run: () => showLog(j) },
+                  !busy(j) && { icon: mdiTrashCanOutline, label: t("Remove"), run: () => act(`/jobs/${j.id}`, "DELETE").then(() => removeJob(j.id)), danger: true },
+                ].filter(Boolean)}
               >
                 <Show when={j.error}>
-                  <div class="err">{j.error}</div>
+                  <div class="err">
+                    {explain(j.error)}{" "}
+                    <button class="link" onClick={(e) => (e.stopPropagation(), showLog(j))}>{t("Details")}</button>
+                  </div>
                 </Show>
                 {/* stays through "done" so it visibly fills up, then fades out (CSS) */}
                 <Show when={busy(j) || j.status === "done"}>

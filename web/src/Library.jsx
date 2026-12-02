@@ -218,15 +218,11 @@ export default function Library() {
                       <span>{new Date(f.created * 1000).toLocaleDateString(lang(), { day: "numeric", month: "short" })}</span>
                     </>
                   }
-                  actions={
-                    <>
-                      <Show when={f.exists}>
-                        <button class="btn ghost icon-only" title={t("Save to device")} onClick={() => saveToDevice(f.id)}><Icon path={mdiDownload} /></button>
-                        <button class="btn ghost icon-only" title={t("Rename")} onClick={() => setEditing(f.id)}><Icon path={mdiPencil} /></button>
-                      </Show>
-                      <button class="btn ghost icon-only danger" title={t("Delete")} onClick={() => remove([f])}><Icon path={mdiTrashCanOutline} /></button>
-                    </>
-                  }
+                  actions={[
+                    f.exists && { icon: mdiDownload, label: t("Save to device"), run: () => saveToDevice(f.id) },
+                    f.exists && { icon: mdiPencil, label: t("Rename"), run: () => setEditing(f.id) },
+                    { icon: mdiTrashCanOutline, label: t("Delete"), run: () => remove([f]), danger: true },
+                  ].filter(Boolean)}
                 />
               )}
             </For>
