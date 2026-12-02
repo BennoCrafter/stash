@@ -48,9 +48,6 @@ export default function App() {
             </a>
           ))}
         </nav>
-        <button class="lang" onClick={() => switchLang(lang() === "de" ? "en" : "de")} title={t("Language")}>
-          {lang() === "de" ? "DE" : "EN"}
-        </button>
       </header>
 
       <main>

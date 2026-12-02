@@ -1,11 +1,10 @@
 import { createResource, createSignal, For, Show } from "solid-js";
-import { mdiPlay, mdiDownload, mdiPencil, mdiTrashCanOutline, mdiClose, mdiMagnify, mdiFolderOutline, mdiCellphone, mdiMusicNote, mdiFileVideoOutline } from "@mdi/js";
+import { mdiPlay, mdiDownload, mdiPencil, mdiTrashCanOutline, mdiMagnify, mdiFolderOutline, mdiCellphone, mdiMusicNote, mdiFileVideoOutline } from "@mdi/js";
 import { api, say, bytes, saveToDevice } from "./api";
 import { settings, jobs } from "./state";
 import { t, lang } from "./i18n";
-import { Icon } from "./ui";
-
-const AUDIO = /\.(mp3|m4a|opus|flac|ogg|wav|aac)$/i;
+import { Icon, Thumb } from "./ui";
+import Player, { AUDIO } from "./Player";
 
 export default function Library() {
   // refetch whenever a job finishes
@@ -37,6 +36,12 @@ export default function Library() {
     mutate((fs) => fs.filter((x) => x.id !== f.id));
   }
 
+  // buttons and the rename field inside the row must not also open the player
+  const own = (fn) => (e) => {
+    e.stopPropagation();
+    fn();
+  };
+
   return (
     <section>
       <header class="section-head">
@@ -50,18 +55,35 @@ export default function Library() {
         <ul class="files">
           <For each={shown()}>
             {(f) => (
-              <li class="file" classList={{ gone: !f.exists }}>
-                <button class="cover" disabled={!f.exists} onClick={() => setPlaying(f)} title={t("Play")}>
-                  <Show when={f.thumb} fallback={<Icon path={AUDIO.test(f.name) ? mdiMusicNote : mdiFileVideoOutline} class="ph" />}>
-                    <img src={f.thumb} alt="" loading="lazy" referrerpolicy="no-referrer" />
-                  </Show>
+              <li
+                class="file"
+                classList={{ gone: !f.exists }}
+                tabindex={f.exists ? 0 : -1}
+                role="button"
+                aria-label={t("Play") + ": " + (f.title || f.name)}
+                onClick={() => f.exists && editing() !== f.id && setPlaying(f)}
+                onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && f.exists && setPlaying(f)}
+              >
+                <div class="cover">
+                  <Thumb srcs={[f.thumb, f.exists && `/api/files/${f.id}/thumb`]} fallback={AUDIO.test(f.name) ? mdiMusicNote : mdiFileVideoOutline} />
                   <Show when={f.exists}>
                     <span class="play"><Icon path={mdiPlay} /></span>
                   </Show>
-                </button>
+                </div>
                 <div class="body">
                   <Show when={editing() === f.id} fallback={<div class="title" title={f.name}>{f.title || f.name}</div>}>
-                    <input class="input" value={f.name} ref={(el) => setTimeout(() => el.select())} onBlur={(e) => rename(f, e.currentTarget.value.trim())} onKeyDown={(e) => (e.key === "Enter" ? e.currentTarget.blur() : e.key === "Escape" && setEditing(null))} />
+                    <input
+                      class="input"
+                      value={f.name}
+                      ref={(el) => setTimeout(() => el.select())}
+                      onClick={(e) => e.stopPropagation()}
+                      onBlur={(e) => rename(f, e.currentTarget.value.trim())}
+                      onKeyDown={(e) => {
+                        e.stopPropagation();
+                        if (e.key === "Enter") e.currentTarget.blur();
+                        else if (e.key === "Escape") setEditing(null);
+                      }}
+                    />
                   </Show>
                   <div class="meta">
                     <span><Icon path={f.target === "device" ? mdiCellphone : mdiFolderOutline} /> {where(f)}</span>
@@ -71,10 +93,10 @@ export default function Library() {
                 </div>
                 <div class="actions">
                   <Show when={f.exists}>
-                    <button class="btn ghost icon-only" title={t("Save to device")} onClick={() => saveToDevice(f.id)}><Icon path={mdiDownload} /></button>
-                    <button class="btn ghost icon-only" title={t("Rename")} onClick={() => setEditing(f.id)}><Icon path={mdiPencil} /></button>
+                    <button class="btn ghost icon-only" title={t("Save to device")} onClick={own(() => saveToDevice(f.id))}><Icon path={mdiDownload} /></button>
+                    <button class="btn ghost icon-only" title={t("Rename")} onClick={own(() => setEditing(f.id))}><Icon path={mdiPencil} /></button>
                   </Show>
-                  <button class="btn ghost icon-only danger" title={t("Delete")} onClick={() => remove(f)}><Icon path={mdiTrashCanOutline} /></button>
+                  <button class="btn ghost icon-only danger" title={t("Delete")} onClick={own(() => remove(f))}><Icon path={mdiTrashCanOutline} /></button>
                 </div>
               </li>
             )}
@@ -82,22 +104,7 @@ export default function Library() {
         </ul>
       </Show>
 
-      <Show when={playing()}>
-        {(f) => (
-          <div class="modal" onClick={(e) => e.target === e.currentTarget && setPlaying(null)}>
-            <div class="player">
-              <header>
-                <span class="title">{f().title || f().name}</span>
-                <button class="btn ghost icon-only" onClick={() => setPlaying(null)} title={t("Back")}><Icon path={mdiClose} /></button>
-              </header>
-              <Show when={AUDIO.test(f().name)} fallback={<video src={`/api/files/${f().id}/raw`} controls autoplay playsinline />}>
-                <Show when={f().thumb}><img src={f().thumb} alt="" referrerpolicy="no-referrer" /></Show>
-                <audio src={`/api/files/${f().id}/raw`} controls autoplay />
-              </Show>
-            </div>
-          </div>
-        )}
-      </Show>
+      <Show when={playing()}>{(f) => <Player file={f()} onClose={() => setPlaying(null)} />}</Show>
     </section>
   );
 }

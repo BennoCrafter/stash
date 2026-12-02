@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 
 // English text is the key; German maps it. Missing entries fall back to English.
 const de = {
-  Grab: "Holen",
+  Grab: "Download",
   Library: "Bibliothek",
   Settings: "Einstellungen",
   "Paste a link from YouTube or 1000+ other sites": "Link von YouTube oder 1000+ anderen Seiten einfügen",
