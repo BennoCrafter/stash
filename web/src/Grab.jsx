@@ -45,10 +45,11 @@ export const toSeconds = (v) => {
 const clock = (s) => (s === 0 ? "0:00" : duration(s));
 
 // Side by side: the form column's width, dragged on the line between the columns; kept per device.
-const FORM_W = [300, 380, 640]; // min, default, max
+// It starts as wide as it goes, the queue beside it narrow.
+const FORM_W = [300, 760, 760]; // min, default, max
 const stored = () => {
   try {
-    return +localStorage.getItem("formWidth") || FORM_W[1];
+    return +localStorage.getItem("stash.formWidth") || FORM_W[1];
   } catch {
     return FORM_W[1];
   }
@@ -57,7 +58,7 @@ function setFormWidth(w) {
   w = Math.round(Math.min(Math.max(w, FORM_W[0]), FORM_W[2]));
   document.documentElement.style.setProperty("--form-w", w + "px");
   try {
-    localStorage.setItem("formWidth", w);
+    localStorage.setItem("stash.formWidth", w);
   } catch {}
   return w;
 }

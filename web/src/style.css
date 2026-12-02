@@ -2089,10 +2089,8 @@ main {
   }
 }
 @media (min-width: 900px) {
-  /* side by side makes the whole app wider; the header keeps that width on every tab so it never jumps,
-     and the list pages use the room too (settings stay narrow, easier to read) */
-  body:has(.view[data-layout="split"]) .top,
-  body:has(.view[data-layout="split"]:not([data-tab="settings"])) main {
+  /* side by side widens only the download page itself; the header keeps its size on every tab */
+  main:has(.view[data-tab="grab"][data-layout="split"]) {
     width: min(1240px, calc(100% - 32px));
   }
 }
