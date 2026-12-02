@@ -1,5 +1,6 @@
 import { createSignal, onCleanup, Show } from "solid-js";
-import { mdiClose, mdiMusicNote } from "@mdi/js";
+import { mdiClose, mdiMusicNote, mdiPlay, mdiPause, mdiRewind15, mdiFastForward15, mdiVolumeHigh, mdiVolumeOff, mdiFullscreen } from "@mdi/js";
+import { duration } from "./api";
 import { t } from "./i18n";
 import { Icon, Modal, Thumb } from "./ui";
 
@@ -7,6 +8,7 @@ export const AUDIO = /\.(mp3|m4a|opus|flac|ogg|wav|aac)$/i;
 
 export default function Player(p) {
   const src = () => `/api/files/${p.file.id}/raw`;
+  const [media, setMedia] = createSignal();
   return (
     <Modal onClose={p.onClose} class="player">
       <header>
@@ -15,10 +17,64 @@ export default function Player(p) {
           <Icon path={mdiClose} />
         </button>
       </header>
-      <Show when={AUDIO.test(p.file.name)} fallback={<video src={src()} controls autoplay playsinline />}>
-        <Vinyl file={p.file} src={src()} />
+      <Show when={AUDIO.test(p.file.name)} fallback={<video src={src()} autoplay playsinline ref={setMedia} onClick={(e) => (e.currentTarget.paused ? e.currentTarget.play() : e.currentTarget.pause())} />}>
+        <Vinyl file={p.file} src={src()} ref={setMedia} />
       </Show>
+      <Show when={media()}>{(m) => <Controls media={m()} video={!AUDIO.test(p.file.name)} />}</Show>
     </Modal>
+  );
+}
+
+/** The app's own transport bar: ±15 s, play, seek, time, volume, speed (and fullscreen for video). */
+function Controls(p) {
+  const m = p.media;
+  const [paused, setPaused] = createSignal(m.paused);
+  const [time, setTime] = createSignal(0);
+  const [length, setLength] = createSignal(0);
+  const [muted, setMuted] = createSignal(m.muted);
+  const [rate, setRate] = createSignal(1);
+  const on = (ev, fn) => {
+    m.addEventListener(ev, fn);
+    onCleanup(() => m.removeEventListener(ev, fn));
+  };
+  on("play", () => setPaused(false));
+  on("pause", () => setPaused(true));
+  on("timeupdate", () => setTime(m.currentTime));
+  on("durationchange", () => setLength(m.duration || 0));
+  on("volumechange", () => setMuted(m.muted));
+
+  const toggle = () => (m.paused ? m.play() : m.pause());
+  const skip = (s) => (m.currentTime = Math.min(Math.max(m.currentTime + s, 0), length()));
+  const RATES = [1, 1.25, 1.5, 2, 0.75];
+  const nextRate = () => setRate((m.playbackRate = RATES[(RATES.indexOf(rate()) + 1) % RATES.length]));
+
+  // space plays/pauses, arrows skip, as long as the player is open and no field has the focus
+  const keys = (e) => {
+    if (e.target.matches?.("input:not([type=range]), textarea")) return;
+    if (e.key === " ") toggle();
+    else if (e.key === "ArrowLeft") skip(-15);
+    else if (e.key === "ArrowRight") skip(15);
+    else return;
+    e.preventDefault();
+  };
+  document.addEventListener("keydown", keys);
+  onCleanup(() => document.removeEventListener("keydown", keys));
+
+  const pct = () => (length() ? (time() / length()) * 100 : 0);
+  return (
+    <div class="controls">
+      <button class="ctl" onClick={() => skip(-15)} title="-15 s"><Icon path={mdiRewind15} /></button>
+      <button class="ctl main" onClick={toggle} title={paused() ? t("Play") : t("Pause")}><Icon path={paused() ? mdiPlay : mdiPause} /></button>
+      <button class="ctl" onClick={() => skip(15)} title="+15 s"><Icon path={mdiFastForward15} /></button>
+      <span class="time">{duration(time()) || "0:00"}</span>
+      <input class="seek" type="range" min="0" max={length() || 0} step="0.1" value={time()} style={{ "--pct": pct() + "%" }} onInput={(e) => (m.currentTime = +e.currentTarget.value)} aria-label={t("Position")} />
+      <span class="time">{duration(length()) || "0:00"}</span>
+      <button class="ctl" onClick={() => (m.muted = !m.muted)} title={t("Mute")}><Icon path={muted() ? mdiVolumeOff : mdiVolumeHigh} /></button>
+      <button class="ctl rate" onClick={nextRate} title={t("Speed")}>{rate()}×</button>
+      <Show when={p.video}>
+        <button class="ctl" onClick={() => m.requestFullscreen?.() || m.webkitEnterFullscreen?.()} title={t("Fullscreen")}><Icon path={mdiFullscreen} /></button>
+      </Show>
+    </div>
   );
 }
 
@@ -28,6 +84,7 @@ function Vinyl(p) {
   let canvas, ctx, frame;
 
   function setup(audio) {
+    p.ref(audio);
     // the analyser taps the element's output; created on first play because browsers want a user gesture
     audio.addEventListener("play", () => {
       if (!ctx) {
@@ -83,7 +140,7 @@ function Vinyl(p) {
         </div>
       </div>
       <canvas class="viz" ref={canvas} />
-      <audio src={p.src} controls autoplay ref={setup} />
+      <audio src={p.src} autoplay ref={setup} />
     </div>
   );
 }

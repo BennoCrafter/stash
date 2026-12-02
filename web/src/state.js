@@ -1,8 +1,11 @@
+import { createSignal } from "solid-js";
 import { createStore, reconcile } from "solid-js/store";
 import { api, saveToDevice } from "./api";
 
 export const [jobs, setJobs] = createStore([]);
 export const [settings, setSettings] = createStore({ targets: [], preset: {} });
+// the file open in the player, from the queue or the library
+export const [playing, setPlaying] = createSignal(null);
 
 // Jobs started from this tab with "This device": their files get pushed to the browser when done.
 const forDevice = new Set();

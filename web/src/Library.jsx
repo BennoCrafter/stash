@@ -1,16 +1,15 @@
 import { createResource, createSignal, For, Show } from "solid-js";
 import { mdiPlay, mdiDownload, mdiPencil, mdiTrashCanOutline, mdiMagnify, mdiFolderOutline, mdiCellphone, mdiMusicNote, mdiFileVideoOutline } from "@mdi/js";
 import { api, say, bytes, saveToDevice } from "./api";
-import { settings, jobs } from "./state";
+import { settings, jobs, setPlaying } from "./state";
 import { t, lang } from "./i18n";
-import { Icon, Thumb } from "./ui";
-import Player, { AUDIO } from "./Player";
+import { Icon, Thumb, ask } from "./ui";
+import { AUDIO } from "./Player";
 
 export default function Library() {
   // refetch whenever a job finishes
   const [files, { mutate }] = createResource(() => jobs.filter((j) => j.status === "done").length, () => api("/files"));
   const [filter, setFilter] = createSignal("");
-  const [playing, setPlaying] = createSignal(null);
   const [editing, setEditing] = createSignal(null);
 
   const shown = () => {
@@ -31,7 +30,7 @@ export default function Library() {
   }
 
   async function remove(f) {
-    if (!confirm(t("Delete this file?") + "\n" + f.name)) return;
+    if (!(await ask({ title: t("Delete this file?"), text: f.name, ok: t("Delete"), danger: true }))) return;
     await api(`/files/${f.id}`, { method: "DELETE" }).catch((e) => say(e.message, true));
     mutate((fs) => fs.filter((x) => x.id !== f.id));
   }
@@ -63,6 +62,7 @@ export default function Library() {
                 aria-label={t("Play") + ": " + (f.title || f.name)}
                 onClick={() => f.exists && editing() !== f.id && setPlaying(f)}
                 onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && f.exists && setPlaying(f)}
+                onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()} // no focus ring from a click
               >
                 <div class="cover">
                   <Thumb srcs={[f.thumb, f.exists && `/api/files/${f.id}/thumb`]} fallback={AUDIO.test(f.name) ? mdiMusicNote : mdiFileVideoOutline} />
@@ -103,8 +103,6 @@ export default function Library() {
           </For>
         </ul>
       </Show>
-
-      <Show when={playing()}>{(f) => <Player file={f()} onClose={() => setPlaying(null)} />}</Show>
     </section>
   );
 }

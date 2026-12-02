@@ -1,9 +1,10 @@
 import { createSignal, onMount, Show, Switch, Match, onCleanup } from "solid-js";
 import { mdiTrayArrowDown, mdiPlayBoxMultipleOutline, mdiCogOutline } from "@mdi/js";
 import { api, needLogin, setNeedLogin, toast, say } from "./api";
-import { load, jobs } from "./state";
+import { load, jobs, playing, setPlaying } from "./state";
 import { t, lang, switchLang } from "./i18n";
-import { Icon } from "./ui";
+import { Icon, Dialogs } from "./ui";
+import Player from "./Player";
 import Grab from "./Grab";
 import Library from "./Library";
 import Settings from "./Settings";
@@ -63,6 +64,9 @@ export default function App() {
           </Show>
         </Show>
       </main>
+
+      <Show when={playing()}>{(f) => <Player file={f()} onClose={() => setPlaying(null)} />}</Show>
+      <Dialogs />
 
       <Show when={toast()}>
         {(m) => <div class="toast" classList={{ bad: m().bad }} role="status">{m().text}</div>}
