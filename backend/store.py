@@ -45,7 +45,7 @@ DEFAULTS = {
     "preset": {"kind": "video", "quality": "1080", "container": "mp4", "audio_format": "mp3", "audio_quality": "0"},
     "password": "",  # sha256 hex, empty = no login
     "background": {"selected": "preset-sage", "list": []},  # web/src/background.jsx
-    "layout": "fixed",  # start page: fixed | scroll | split (Settings.jsx)
+    "layout": "split",  # start page: split | fixed | scroll (Settings.jsx)
     **{f["key"]: f["default"] for f in FIELDS},
 }
 

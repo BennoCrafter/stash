@@ -131,7 +131,7 @@ export default function Settings() {
           <div class="field wide">
             {t("Start page")}
             <div class="layouts">
-              <For each={[["fixed", t("Form fixed")], ["scroll", t("Scrolls")], ["split", t("Side by side")]]}>
+              <For each={[["split", t("Side by side")], ["fixed", t("Form fixed")], ["scroll", t("Scrolls")]]}>
                 {([v, label]) => (
                   <button type="button" class="layout-tile" classList={{ on: s.layout === v }} onClick={() => setS("layout", v)}>
                     {/* a tiny drawing of the page: form block and queue rows */}

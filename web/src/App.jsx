@@ -63,7 +63,7 @@ export default function App() {
       <main>
         <Show when={!needLogin()} fallback={<Login onDone={() => (setNeedLogin(false), start())} />}>
           <Show when={ready()}>
-            <div class="view" data-tab={tab()} data-layout={settings.layout || "fixed"}>
+            <div class="view" data-tab={tab()} data-layout={settings.layout || "split"}>
               <Switch>
                 <Match when={tab() === "grab"}><Grab /></Match>
                 <Match when={tab() === "library"}><Library /></Match>

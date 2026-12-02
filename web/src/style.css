@@ -2088,11 +2088,16 @@ main {
     scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
   }
 }
-@media (min-width: 900px) and (min-height: 600px) {
-  /* side by side: wider page, form column fixed, the queue column scrolls */
-  body:has(.view[data-tab="grab"][data-layout="split"]) :is(.top, main) {
+@media (min-width: 900px) {
+  /* side by side makes the whole app wider; the header keeps that width on every tab so it never jumps,
+     and the list pages use the room too (settings stay narrow, easier to read) */
+  body:has(.view[data-layout="split"]) .top,
+  body:has(.view[data-layout="split"]:not([data-tab="settings"])) main {
     width: min(1240px, calc(100% - 32px));
   }
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  /* side by side: form column fixed, the queue column scrolls */
   .view[data-tab="grab"][data-layout="split"] {
     display: grid;
     grid-template-columns: var(--form-w, 380px) 24px minmax(0, 1fr); /* form | drag handle | queue */
