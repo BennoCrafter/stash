@@ -1,7 +1,7 @@
 import { For, Show } from "solid-js";
-import { mdiClose, mdiRefresh, mdiTrashCanOutline, mdiCheck, mdiAlertCircleOutline, mdiDownload, mdiTrayFull, mdiFileVideoOutline, mdiTextBoxOutline } from "@mdi/js";
-import { api, say, bytes, saveToDevice, explain, setDetails } from "./api";
-import { jobs, setJobs, removeJob, setPlaying } from "./state";
+import { mdiClose, mdiTrashCanOutline, mdiCheck, mdiAlertCircleOutline, mdiDownload, mdiTrayFull, mdiFileVideoOutline, mdiTextBoxOutline, mdiFileRemoveOutline, mdiDownloadMultiple } from "@mdi/js";
+import { api, say, bytes, duration, saveToDevice, explain, setDetails } from "./api";
+import { jobs, setJobs, removeJob, setPlaying, justDone } from "./state";
 import { t } from "./i18n";
 import { Icon } from "./ui";
 import Row, { vanish } from "./Row";
@@ -9,6 +9,23 @@ import Row, { vanish } from "./Row";
 const act = (path, method = "POST") => api(path, { method }).catch((e) => say(e.message, true));
 // the friendly line on top, then the raw error and yt-dlp's log
 const showLog = (j) => setDetails({ title: j.title || j.url, text: [j.error, j.log].filter(Boolean).join("\n\n") });
+// "Gelöscht" once a finished job's files are gone, "2 von 5 gelöscht" for part of a playlist
+function statusText(j) {
+  if (j.status === "running" && j.progress >= 0.999) return t("processing");
+  if (j.status === "done" && j.missing) return j.missing >= j.nfiles ? t("Deleted") : t("{a} of {b} deleted").replace("{a}", j.missing).replace("{b}", j.nfiles);
+  return t(j.status);
+}
+
+// same link, same options, as a new job on top; the old row slides out
+async function again(j) {
+  try {
+    await api(`/jobs/${j.id}/again`, { method: "POST" });
+    vanish(["job-" + j.id], () => removeJob(j.id));
+  } catch (e) {
+    say(e.message, true);
+  }
+}
+
 const busy = (j) => j.status === "queued" || j.status === "running";
 
 export default function Queue() {
@@ -36,7 +53,7 @@ export default function Queue() {
             {(j) => (
               <Row
                 key={"job-" + j.id}
-                class={"job " + j.status}
+                class={"job " + j.status + (j.status === "done" && j.files.length === 0 ? " gone" : "")}
                 thumbs={[j.thumb, j.files[0] && `/api/files/${j.files[0].id}/thumb`]}
                 fallback={mdiFileVideoOutline}
                 title={j.title || j.url}
@@ -45,14 +62,15 @@ export default function Queue() {
                 meta={
                   <>
                     <span class="status">
-                      <Show when={j.status === "done"}><Icon path={mdiCheck} /></Show>
+                      <Show when={j.status === "done" && !j.missing}><Icon path={mdiCheck} /></Show>
+                      <Show when={j.status === "done" && j.missing}><Icon path={mdiFileRemoveOutline} /></Show>
                       <Show when={j.status === "error"}><Icon path={mdiAlertCircleOutline} /></Show>
-                      {j.status === "running" && j.progress >= 0.999 ? t("processing") : t(j.status)}
+                      {statusText(j)}
                     </span>
                     <Show when={j.status === "running" && j.progress < 0.999}>
                       <span>{Math.round(j.progress * 100)}%</span>
                       <Show when={j.speed}><span>{bytes(j.speed)}/s</span></Show>
-                      <Show when={j.eta}><span>{Math.floor(j.eta / 60)}:{String(j.eta % 60).padStart(2, "0")}</span></Show>
+                      <Show when={j.eta}><span>{duration(j.eta)}</span></Show>
                     </Show>
                     <Show when={j.item}><span>{j.item}</span></Show>
                     <span>{j.opts.target === "device" ? t("This device") : j.opts.kind === "audio" ? j.opts.audio_format?.toUpperCase() : j.opts.quality && (j.opts.quality === "best" ? t("Best") : j.opts.quality + "p")}</span>
@@ -61,7 +79,7 @@ export default function Queue() {
                 actions={[
                   j.status === "done" && j.files.length === 1 && { icon: mdiDownload, label: t("Save to device"), run: () => saveToDevice(j.files[0].id) },
                   busy(j) && { icon: mdiClose, label: t("Cancel"), run: () => act(`/jobs/${j.id}/cancel`) },
-                  (j.status === "error" || j.status === "cancelled") && { icon: mdiRefresh, label: t("Retry"), run: () => act(`/jobs/${j.id}/retry`) },
+                  !busy(j) && { icon: mdiDownloadMultiple, label: t("Download again"), run: () => again(j) },
                   j.log && { icon: mdiTextBoxOutline, label: t("Details"), run: () => showLog(j) },
                   !busy(j) && { icon: mdiTrashCanOutline, label: t("Remove"), run: () => act(`/jobs/${j.id}`, "DELETE").then(() => vanish(["job-" + j.id], () => removeJob(j.id))), danger: true },
                 ].filter(Boolean)}
@@ -73,7 +91,7 @@ export default function Queue() {
                   </div>
                 </Show>
                 {/* stays through "done" so it visibly fills up, then fades out (CSS) */}
-                <Show when={busy(j) || j.status === "done"}>
+                <Show when={busy(j) || (j.status === "done" && justDone().has(j.id))}>
                   <div class="bar">
                     <i style={{ transform: `scaleX(${j.status === "done" ? 1 : j.progress || 0})` }} />
                   </div>

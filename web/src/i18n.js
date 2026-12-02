@@ -32,7 +32,6 @@ const de = {
   error: "Fehler",
   cancelled: "abgebrochen",
   Cancel: "Abbrechen",
-  Retry: "Wiederholen",
   Remove: "Entfernen",
   items: "Einträge",
   "No downloads yet.": "Noch keine Downloads.",
@@ -162,6 +161,15 @@ const de = {
   Blur: "Unschärfe",
   Darken: "Abdunkeln",
   "Colour on top": "Farbe darüber",
+  Deleted: "Gelöscht",
+  "{a} of {b} deleted": "{a} von {b} gelöscht",
+  "Download again": "Erneut herunterladen",
+  "Start page": "Startseite",
+  "Form fixed": "Formular fest",
+  "Scrolls": "Scrollt",
+  "Side by side": "Nebeneinander",
+  used: "belegt",
+  files: "Dateien",
 };
 
 function saved() {

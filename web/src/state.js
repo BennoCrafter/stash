@@ -13,8 +13,12 @@ export const [draftBackground, setDraftBackground] = createSignal(null);
 const forDevice = new Set();
 export const sendWhenDone = (id) => forDevice.add(id);
 
+// jobs that finished while this page was open: only they show the bar filling up and fading out
+export const [justDone, setJustDone] = createSignal(new Set());
+
 function upsert(job) {
   const i = jobs.findIndex((j) => j.id === job.id);
+  if (job.status === "done" && i >= 0 && jobs[i].status !== "done") setJustDone(new Set([...justDone(), job.id]));
   // reconcile keeps the row's identity, so a progress tick doesn't re-mount (and re-animate) it
   if (i < 0) setJobs((js) => [job, ...js]);
   else setJobs(i, reconcile(job));
