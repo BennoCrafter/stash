@@ -7,22 +7,38 @@ import { t } from "./i18n";
 import { Icon, Seg, Toggle, Dropdown, Thumb } from "./ui";
 import Queue from "./Queue";
 
-/** Video quality + container, or audio format: the same dropdowns here and in Settings. o has kind/quality/container/audio_format. */
-export function FormatPicks(p) {
+/** Video or audio with its quality and format: the same picker here and for the default in Settings. */
+export function FormatPicker(p) {
+  const kinds = () => [["video", t("Video")], ["audio", t("Audio")], ...(p.withFormat ? [["format", t("Format")]] : [])];
   const quality = () => [["best", t("Best available")], ["2160", "2160p · 4K"], ["1440", "1440p"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"]];
   const audio = () => [["mp3", "MP3"], ["m4a", "M4A · AAC"], ["opus", "Opus"], ["flac", "FLAC · " + t("lossless")]];
+  const bitrate = () => [["0", t("Best quality")], ["320K", "320 kbit/s"], ["256K", "256 kbit/s"], ["192K", "192 kbit/s"], ["128K", "128 kbit/s"]];
   return (
     <div class="row picks">
+      <Seg value={p.o.kind} onChange={(v) => p.set("kind", v)} options={kinds()} />
       <Show when={p.o.kind === "video"}>
         <Dropdown value={p.o.quality} onChange={(v) => p.set("quality", v)} options={quality()} />
         <Dropdown value={p.o.container} onChange={(v) => p.set("container", v)} options={[["mp4", "MP4"], ["mkv", "MKV"]]} class="narrow" />
       </Show>
       <Show when={p.o.kind === "audio"}>
         <Dropdown value={p.o.audio_format} onChange={(v) => p.set("audio_format", v)} options={audio()} />
+        <Show when={p.o.audio_format !== "flac"}>
+          <Dropdown value={p.o.audio_quality ?? "0"} onChange={(v) => p.set("audio_quality", v)} options={bitrate()} />
+        </Show>
       </Show>
     </div>
   );
 }
+
+// Clip times: a bare number means minutes ("2" = 2:00), otherwise m:ss or h:mm:ss.
+export const toSeconds = (v) => {
+  v = String(v).trim();
+  if (!v) return null;
+  const parts = v.split(":").map(Number);
+  if (parts.some((n) => isNaN(n) || n < 0)) return NaN;
+  return parts.length === 1 ? parts[0] * 60 : parts.reduce((a, n) => a * 60 + n, 0);
+};
+const clock = (s) => (s === 0 ? "0:00" : duration(s));
 
 export default function Grab() {
   const [url, setUrl] = createSignal("");
@@ -64,7 +80,12 @@ export default function Grab() {
     setBusy(true);
     try {
       const opts = { ...o };
-      if (!opts.clip) opts.clip_start = opts.clip_end = "";
+      if (opts.clip) {
+        const [a, b] = [toSeconds(o.clip_start), toSeconds(o.clip_end)];
+        if (Number.isNaN(a) || Number.isNaN(b) || (a !== null && b !== null && b <= a)) throw new Error(t("Check the clip times"));
+        opts.clip_start = a ?? "";
+        opts.clip_end = b ?? "";
+      } else opts.clip_start = opts.clip_end = "";
       if (opts.kind === "format" && !opts.format_id) opts.kind = "video";
       const job = await api("/jobs", { method: "POST", body: { url: url().trim(), opts, title: info()?.title, thumb: info()?.thumb } });
       if (opts.target === "device") sendWhenDone(job.id);
@@ -105,6 +126,17 @@ export default function Grab() {
     );
   });
 
+  // show what was understood: "2" becomes "2:00"
+  const tidy = (k) => {
+    const s = toSeconds(o[k]);
+    if (s !== null && !Number.isNaN(s)) setO(k, clock(s));
+  };
+  const clipNote = () => {
+    const a = toSeconds(o.clip_start) ?? 0, b = toSeconds(o.clip_end) ?? info()?.duration;
+    if (Number.isNaN(a) || Number.isNaN(b)) return t("Use m:ss, e.g. 1:30");
+    return b > a ? t("Length") + " " + clock(b - a) : b !== undefined ? t("End must be after start") : t("A plain number means minutes");
+  };
+
   // video-only formats get the best audio merged in
   const pickFormat = (f) => setO("format_id", f.acodec === "none" ? `${f.id}+ba/${f.id}` : f.id);
 
@@ -112,7 +144,7 @@ export default function Grab() {
     <>
       <form class="card grab" onSubmit={grab}>
         <div class="url-row">
-          <input id="url" ref={input} class="input big" type="url" inputmode="url" autocomplete="off" placeholder={t("Paste a link from YouTube or 1000+ other sites")} value={url()} onInput={(e) => setUrl(e.currentTarget.value)} />
+          <input id="url" ref={input} class="input big" type="url" inputmode="url" autocomplete="off" placeholder={t("Paste a link")} value={url()} onInput={(e) => setUrl(e.currentTarget.value)} />
           <button type="button" class="btn ghost" onClick={paste} title={t("Paste")}>
             <Icon path={mdiContentPaste} />
           </button>
@@ -149,8 +181,7 @@ export default function Grab() {
 
         <div class="opts">
           <div class="row">
-            <Seg value={o.kind} onChange={(v) => setO("kind", v)} options={[["video", t("Video")], ["audio", t("Audio")], ...(info()?.formats.length ? [["format", t("Format")]] : [])]} />
-            <FormatPicks o={o} set={setO} />
+            <FormatPicker o={o} set={setO} withFormat={info()?.formats.length} />
           </div>
           <Show when={o.kind === "format"}>
             <div class="formats">
@@ -192,12 +223,13 @@ export default function Grab() {
               <Show when={o.clip}>
                 <label class="field small">
                   {t("From")}
-                  <input class="input" value={o.clip_start} onInput={(e) => setO("clip_start", e.currentTarget.value)} placeholder="0:00" />
+                  <input class="input" inputmode="numeric" value={o.clip_start} onInput={(e) => setO("clip_start", e.currentTarget.value)} onBlur={() => tidy("clip_start")} placeholder="0:00" />
                 </label>
                 <label class="field small">
                   {t("To")}
-                  <input class="input" value={o.clip_end} onInput={(e) => setO("clip_end", e.currentTarget.value)} placeholder={duration(info()?.duration) || "1:30"} />
+                  <input class="input" inputmode="numeric" value={o.clip_end} onInput={(e) => setO("clip_end", e.currentTarget.value)} onBlur={() => tidy("clip_end")} placeholder={duration(info()?.duration) || t("end")} />
                 </label>
+                <span class="clip-hint">{clipNote()}</span>
               </Show>
             </div>
           </Show>
