@@ -14,7 +14,7 @@ parse = lambda o: yt_dlp.parse_options(worker.build_args(o, s, "/x")).ydl_opts
 pp_keys = lambda opts: [p["key"] for p in opts["postprocessors"]]
 
 v = parse({"kind": "video", "quality": "720", "container": "mkv", "subs": True})
-assert v["format"] == "bv*[height<=720]+ba/b[height<=720]" and v["merge_output_format"] == "mkv"
+assert v["format"] == "bv*[height<=720]+ba/b[height<=720]/bv*+ba/b/ba/b*" and v["merge_output_format"] == "mkv"
 assert "FFmpegEmbedSubtitle" in pp_keys(v) and v["noplaylist"]
 
 a = parse({"kind": "audio", "audio_format": "opus", "audio_quality": "192K"})

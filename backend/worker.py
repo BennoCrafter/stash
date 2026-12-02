@@ -39,7 +39,8 @@ def build_args(o, s, dest):
         a += ["-f", o["format_id"]]
     else:
         q = o.get("quality", "best")
-        a += ["-f", "bv*+ba/b" if q == "best" else f"bv*[height<={q}]+ba/b[height<={q}]"]
+        # the trailing fallbacks: any video at all, then audio only (SoundCloud and other audio sites)
+        a += ["-f", ("bv*+ba/b" if q == "best" else f"bv*[height<={q}]+ba/b[height<={q}]/bv*+ba/b") + "/ba/b*"]
         a += ["--merge-output-format", o.get("container", "mp4"), "--embed-thumbnail"]
     if o.get("subs"):
         a += ["--write-subs", "--sub-langs", o.get("sub_langs") or s["sub_langs"]]
