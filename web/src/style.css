@@ -35,7 +35,14 @@ body {
   color: var(--text);
   -webkit-font-smoothing: antialiased;
   /* padding, not the header's margin: that margin collapsed through body and made it 12px taller than the screen */
-  padding: 12px 0 env(safe-area-inset-bottom);
+  padding: max(12px, env(safe-area-inset-top)) 0 env(safe-area-inset-bottom);
+  overscroll-behavior: none; /* no rubber-band of the whole page; lists still scroll */
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation; /* no double-tap zoom */
+}
+html {
+  overscroll-behavior: none;
+  -webkit-text-size-adjust: 100%;
 }
 
 /* ---------- Background: drawn by <Backdrop> (background.jsx), chosen in Settings ---------- */
@@ -113,7 +120,7 @@ code,
 /* ---------- Header: a floating pill, frosted once the page scrolls ---------- */
 .top {
   position: sticky;
-  top: 12px;
+  top: max(12px, env(safe-area-inset-top));
   z-index: 10;
   display: flex;
   align-items: center;
@@ -454,6 +461,9 @@ main {
 
 /* ---------- Grab ---------- */
 .grab {
+  /* above the queue: the card's blur makes it its own layer, so its dropdowns would otherwise slide under the rows */
+  position: relative;
+  z-index: 4;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -599,20 +609,21 @@ main {
 .item.leaving {
   pointer-events: none;
   overflow: hidden;
-  animation: item-out 0.34s var(--ease) forwards;
+  animation: item-out 0.55s var(--ease) forwards;
+  animation-delay: calc(var(--out, 0) * 45ms); /* several rows leave one after another */
 }
 @keyframes item-out {
   0% {
     max-height: 140px;
   }
-  45% {
+  50% {
     opacity: 0;
-    transform: translateX(-24px) scale(0.98);
+    transform: translateX(-32px) scale(0.97);
     max-height: 140px;
   }
   100% {
     opacity: 0;
-    transform: translateX(-24px) scale(0.98);
+    transform: translateX(-32px) scale(0.97);
     max-height: 0;
     padding-top: 0;
     padding-bottom: 0;
@@ -645,6 +656,7 @@ main {
   background: rgba(40, 80, 62, 0.6);
 }
 .item .check {
+  animation: check-in 0.3s var(--ease);
   display: grid;
   place-items: center;
   width: 22px;
@@ -656,6 +668,32 @@ main {
   transition:
     background 0.2s,
     box-shadow 0.2s;
+}
+@keyframes check-in {
+  from {
+    width: 0;
+    margin-right: -14px; /* takes the row's gap with it, so the thumbnail slides over */
+    opacity: 0;
+    transform: scale(0.5);
+  }
+}
+.lib-bar > * {
+  animation: bar-in 0.28s var(--ease) backwards;
+}
+.lib-bar > :nth-child(2) {
+  animation-delay: 40ms;
+}
+.lib-bar > :nth-child(3) {
+  animation-delay: 80ms;
+}
+.lib-bar > :nth-child(4) {
+  animation-delay: 120ms;
+}
+@keyframes bar-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
 }
 .item.selected .check {
   background: var(--green);
@@ -1712,8 +1750,8 @@ main {
   user-select: text;
 }
 
-/* ---------- Download page: the form stays, the queue scrolls on its own (wide screens) ---------- */
-@media (min-width: 641px) {
+/* ---------- Download page: the form stays, the queue scrolls on its own (wide, tall enough screens) ---------- */
+@media (min-width: 641px) and (min-height: 600px) {
   main:has(.view[data-tab="grab"]) {
     margin-bottom: 16px;
   }
@@ -1786,6 +1824,16 @@ main {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+  }
+}
+
+/* iOS zooms in on any field with text under 16px; keep them at 16 on touch screens */
+@media (pointer: coarse) {
+  .input,
+  .field .input,
+  .search .input,
+  .dropdown-button {
+    font-size: 16px;
   }
 }
 
