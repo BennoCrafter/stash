@@ -1,5 +1,5 @@
 import { createResource, createSignal, createMemo, For, Show } from "solid-js";
-import { mdiDownload, mdiPencil, mdiTrashCanOutline, mdiMagnify, mdiFolderOutline, mdiCellphone, mdiMusicNote, mdiFileVideoOutline, mdiCheckboxMultipleMarkedOutline, mdiClose } from "@mdi/js";
+import { mdiDownload, mdiPencil, mdiTrashCanOutline, mdiMagnify, mdiFolderOutline, mdiCellphone, mdiMusicNote, mdiFileVideoOutline, mdiCheckboxMultipleMarkedOutline, mdiClose, mdiFilterRemoveOutline } from "@mdi/js";
 import { api, say, bytes, saveToDevice } from "./api";
 import { settings, jobs, setPlaying } from "./state";
 import { t, lang } from "./i18n";
@@ -83,6 +83,7 @@ export default function Library() {
     },
     { title: t("Status"), value: state, set: setState, of: (f) => (f.exists ? "here" : "gone"), options: [["all", t("All")], ["here", t("Available")], ["gone", t("Removed")]] },
   ];
+  const filtered = () => filters().some((g) => g.value() !== "all");
   const passes = (f, g, v) => v === "all" || (g.test ? g.test(f, v) : g.of(f) === v);
 
   const shown = createMemo(() => {
@@ -136,16 +137,27 @@ export default function Library() {
   return (
     <section class="library">
       <aside class="filters">
+        <Show when={filtered()}>
+          <button class="reset" onClick={() => filters().forEach((g) => g.set("all"))}>
+            <Icon path={mdiFilterRemoveOutline} /> {t("Reset filters")}
+          </button>
+        </Show>
         <For each={filters()}>
           {(g) => (
             <div class="filter">
               <h3>{g.title}</h3>
               <For each={g.options}>
-                {([v, label]) => (
-                  <button classList={{ on: g.value() === v }} onClick={() => g.set(v)}>
-                    <span>{label}</span>
-                    <small>{count(g, v)}</small>
-                  </button>
+                {([v, label], i) => (
+                  <>
+                    <button classList={{ on: g.value() === v }} onClick={() => g.set(v)}>
+                      <span>{label}</span>
+                      <small>{count(g, v)}</small>
+                    </button>
+                    {/* "all" first, then a line, then the real choices */}
+                    <Show when={i() === 0}>
+                      <hr />
+                    </Show>
+                  </>
                 )}
               </For>
             </div>
@@ -182,7 +194,14 @@ export default function Library() {
           </Show>
         </div>
 
-        <Show when={shown().length} fallback={<p class="empty">{files()?.length ? t("Nothing matches.") : t("No downloads yet.")}</p>}>
+        <Show when={shown().length} fallback={
+            <div class="empty">
+              {files()?.length ? t("Nothing matches.") : t("No downloads yet.")}
+              <Show when={files()?.length && (filtered() || query())}>
+                <button class="btn ghost small" onClick={() => (filters().forEach((g) => g.set("all")), setQuery(""))}>{t("Reset filters")}</button>
+              </Show>
+            </div>
+          }>
           <ul class="items">
             <For each={shown()}>
               {(f) => (
