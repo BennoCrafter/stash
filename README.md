@@ -46,5 +46,11 @@ cd web && npm i && npm run dev       # proxies /api to :8005 (API=http://host:po
 python3 backend/test_worker.py       # option → yt-dlp args self-check
 ```
 
-The screenshots come from a demo instance with made-up downloads: `python3 scripts/demo.py /tmp/stash-demo`
-(the script's header says how to run it).
+The screenshots come from a demo instance with made-up downloads. To take them again (needs Chrome, ffmpeg
+and the backend's Python packages):
+
+```sh
+cd web && npm run build && cd ../scripts && npm i && npm run shots   # → docs/screenshots/*.webp
+```
+
+`scripts/demo.py` alone builds such an instance to click around in; its header says how.
