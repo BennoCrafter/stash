@@ -1,5 +1,5 @@
 import { For, Show } from "solid-js";
-import { mdiClose, mdiTrashCanOutline, mdiCheck, mdiAlertCircleOutline, mdiDownload, mdiTrayFull, mdiFileVideoOutline, mdiTextBoxOutline, mdiFileRemoveOutline, mdiDownloadMultiple } from "@mdi/js";
+import { mdiClose, mdiTrashCanOutline, mdiCheck, mdiAlertCircleOutline, mdiDownload, mdiTrayFull, mdiFileVideoOutline, mdiTextBoxOutline, mdiFileRemoveOutline, mdiRefresh } from "@mdi/js";
 import { api, say, bytes, duration, saveToDevice, explain, setDetails } from "./api";
 import { jobs, setJobs, removeJob, setPlaying, justDone } from "./state";
 import { t } from "./i18n";
@@ -79,7 +79,8 @@ export default function Queue() {
                 actions={[
                   j.status === "done" && j.files.length === 1 && { icon: mdiDownload, label: t("Save to device"), run: () => saveToDevice(j.files[0].id) },
                   busy(j) && { icon: mdiClose, label: t("Cancel"), run: () => act(`/jobs/${j.id}/cancel`) },
-                  !busy(j) && { icon: mdiDownloadMultiple, label: t("Download again"), run: () => again(j) },
+                  // only where there's nothing (left) to keep: failed, cancelled, or the files are gone
+                  (j.status === "error" || j.status === "cancelled" || (j.status === "done" && j.missing)) && { icon: mdiRefresh, label: t("Download again"), run: () => again(j) },
                   j.log && { icon: mdiTextBoxOutline, label: t("Details"), run: () => showLog(j) },
                   !busy(j) && { icon: mdiTrashCanOutline, label: t("Remove"), run: () => act(`/jobs/${j.id}`, "DELETE").then(() => vanish(["job-" + j.id], () => removeJob(j.id))), danger: true },
                 ].filter(Boolean)}
