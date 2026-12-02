@@ -2089,8 +2089,9 @@ main {
   }
 }
 @media (min-width: 900px) {
-  /* side by side widens only the download page itself; the header keeps its size on every tab */
-  main:has(.view[data-tab="grab"][data-layout="split"]) {
+  /* side by side: the download page, library and statistics use the wider room (always within the
+     window); the header and settings keep their size */
+  main:has(.view[data-layout="split"]:is([data-tab="grab"], [data-tab="library"], [data-tab="stats"])) {
     width: min(1240px, calc(100% - 32px));
   }
 }
