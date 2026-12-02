@@ -34,7 +34,8 @@ body {
     sans-serif;
   color: var(--text);
   -webkit-font-smoothing: antialiased;
-  padding-bottom: env(safe-area-inset-bottom);
+  /* padding, not the header's margin: that margin collapsed through body and made it 12px taller than the screen */
+  padding: 12px 0 env(safe-area-inset-bottom);
 }
 
 /* ---------- Background: drawn by <Backdrop> (background.jsx), chosen in Settings ---------- */
@@ -118,7 +119,7 @@ code,
   align-items: center;
   gap: 12px;
   width: min(920px, calc(100% - 24px));
-  margin: 12px auto 0;
+  margin: 0 auto;
   padding: 6px 6px 6px 14px;
   border-radius: 999px;
   background: rgba(20, 36, 31, 0.3);
@@ -869,17 +870,27 @@ main {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 7px 10px;
+  padding: 7px 8px;
   border: 0;
   border-radius: 10px;
   background: rgba(90, 200, 250, 0.14);
   color: #bfe9fb;
+  font-size: 0.85rem;
   font-weight: 700;
+  white-space: nowrap;
   cursor: pointer;
-  animation: fade 0.25s ease;
+  transition:
+    background 0.2s,
+    color 0.2s,
+    opacity 0.2s;
 }
-.filters .reset:hover {
+.filters .reset:hover:not(:disabled) {
   background: rgba(90, 200, 250, 0.22);
+}
+.filters .reset:disabled {
+  background: var(--raise);
+  color: var(--faint);
+  cursor: default;
 }
 .filter button {
   display: flex;
@@ -1701,6 +1712,38 @@ main {
   user-select: text;
 }
 
+/* ---------- Download page: the form stays, the queue scrolls on its own (wide screens) ---------- */
+@media (min-width: 641px) {
+  main:has(.view[data-tab="grab"]) {
+    margin-bottom: 16px;
+  }
+  .view[data-tab="grab"] {
+    height: calc(100dvh - 74px - 28px - 16px); /* screen minus header, top gap and bottom gap */
+    gap: 20px;
+  }
+  .view[data-tab="grab"] .grab {
+    flex: none;
+  }
+  .queue {
+    flex: 1;
+    min-height: 180px; /* a tall form (custom formats, clip) still leaves a usable list */
+    display: flex;
+    flex-direction: column;
+  }
+  .queue .items {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    /* room for the hover lift and shadow, and a soft fade where rows scroll out */
+    margin: 0 -6px;
+    padding: 2px 6px 24px;
+    mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  }
+}
+
 /* ---------- Motion ---------- */
 @keyframes fade {
   from {
@@ -1802,6 +1845,7 @@ main {
   .filters .reset {
     flex: none;
     align-self: flex-start;
+    order: -1; /* on phones the strip scrolls sideways: keep it at the start */
   }
   .filter button {
     padding: 4px 8px;
