@@ -192,6 +192,8 @@ const de = {
   "In the queue": "In der Warteschlange",
   "Only jobs still in the queue; “Clear finished” removes them from here too.": "Nur Aufträge, die noch in der Warteschlange stehen; „Erledigte löschen“ entfernt sie auch hier.",
   Filters: "Filter",
+  "Drag to resize": "Ziehen zum Ändern der Breite",
+  "Drag to resize, double-click to reset": "Ziehen ändert die Breite, Doppelklick setzt sie zurück",
 };
 
 function saved() {

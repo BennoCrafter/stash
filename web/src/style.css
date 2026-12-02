@@ -1523,6 +1523,35 @@ main {
   font-size: 0.8rem;
   font-weight: 700;
 }
+/* the line between the columns in the side-by-side layout (Grab.jsx SplitHandle) */
+.split-handle {
+  display: none;
+  align-self: stretch;
+  justify-content: center;
+  cursor: col-resize;
+  touch-action: none;
+  outline: none;
+}
+.split-handle i {
+  width: 4px;
+  margin: 24px 0;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.12);
+  transition:
+    background 0.2s,
+    width 0.2s var(--ease);
+}
+.split-handle:hover i,
+.split-handle:focus-visible i,
+.resizing .split-handle i {
+  width: 6px;
+  background: var(--green);
+}
+.resizing {
+  cursor: col-resize;
+  user-select: none;
+}
+
 /* ---------- Statistics (Stats.jsx): one hue for amounts, status colours only with icon + word ---------- */
 .stats {
   display: flex;
@@ -2066,9 +2095,12 @@ main {
   }
   .view[data-tab="grab"][data-layout="split"] {
     display: grid;
-    grid-template-columns: 380px minmax(0, 1fr);
+    grid-template-columns: var(--form-w, 380px) 24px minmax(0, 1fr); /* form | drag handle | queue */
     align-items: start;
-    gap: 24px;
+    gap: 0;
+  }
+  .view[data-tab="grab"][data-layout="split"] .split-handle {
+    display: flex;
   }
   .view[data-tab="grab"][data-layout="split"] .grab {
     max-height: 100%;

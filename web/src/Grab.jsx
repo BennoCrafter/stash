@@ -44,6 +44,64 @@ export const toSeconds = (v) => {
 };
 const clock = (s) => (s === 0 ? "0:00" : duration(s));
 
+// Side by side: the form column's width, dragged on the line between the columns; kept per device.
+const FORM_W = [300, 380, 640]; // min, default, max
+const stored = () => {
+  try {
+    return +localStorage.getItem("formWidth") || FORM_W[1];
+  } catch {
+    return FORM_W[1];
+  }
+};
+function setFormWidth(w) {
+  w = Math.round(Math.min(Math.max(w, FORM_W[0]), FORM_W[2]));
+  document.documentElement.style.setProperty("--form-w", w + "px");
+  try {
+    localStorage.setItem("formWidth", w);
+  } catch {}
+  return w;
+}
+
+function SplitHandle() {
+  const [w, setW] = createSignal(setFormWidth(stored()));
+  function drag(e) {
+    const handle = e.currentTarget; // with pointer capture, every move lands here
+    const form = handle.previousElementSibling.getBoundingClientRect();
+    handle.setPointerCapture(e.pointerId);
+    document.body.classList.add("resizing");
+    const move = (ev) => setW(setFormWidth(ev.clientX - form.left));
+    const up = () => {
+      document.body.classList.remove("resizing");
+      handle.removeEventListener("pointermove", move);
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", up, { once: true });
+    handle.addEventListener("pointercancel", up, { once: true });
+  }
+  const key = (e) => {
+    const step = { ArrowLeft: -20, ArrowRight: 20 }[e.key];
+    if (step) (e.preventDefault(), setW(setFormWidth(w() + step)));
+  };
+  return (
+    <div
+      class="split-handle"
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t("Drag to resize")}
+      aria-valuemin={FORM_W[0]}
+      aria-valuemax={FORM_W[2]}
+      aria-valuenow={w()}
+      tabindex="0"
+      title={t("Drag to resize, double-click to reset")}
+      onPointerDown={drag}
+      onKeyDown={key}
+      onDblClick={() => setW(setFormWidth(FORM_W[1]))}
+    >
+      <i />
+    </div>
+  );
+}
+
 export default function Grab() {
   const [url, setUrl] = createSignal("");
   const [info, setInfo] = createSignal(null);
@@ -261,6 +319,7 @@ export default function Grab() {
         </div>
       </form>
 
+      <SplitHandle />
       <Queue />
     </>
   );
