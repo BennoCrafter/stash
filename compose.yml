@@ -3,12 +3,14 @@ services:
     build: .
     restart: unless-stopped
     init: true # reaps ffmpeg processes left over from cancelled downloads
+    environment:
+      - TZ=${TZ:-Europe/Berlin}
     ports:
-      - "8005:80"
+      - "${PORT:-8005}:80"
     volumes:
-      # settings, history, cookies and the device cache
-      - ./data:/app/data
+      # settings, history, cookies, backgrounds and the device cache (homie sets DATA)
+      - ${DATA:-./data}:/app/data
       # every folder under /mnt can become a destination in Settings; add your own:
-      - ./downloads:/mnt/downloads
+      - ${DOWNLOADS:-./downloads}:/mnt/downloads
       # - /path/to/media/movies:/mnt/movies
       # - /path/to/media/music:/mnt/music
