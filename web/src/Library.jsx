@@ -1,4 +1,4 @@
-import { createResource, createSignal, createMemo, For, Show } from "solid-js";
+import { createResource, createSignal, createMemo, For, Show, onCleanup } from "solid-js";
 import { mdiDownload, mdiPencil, mdiTrashCanOutline, mdiMagnify, mdiFolderOutline, mdiCellphone, mdiMusicNote, mdiFileVideoOutline, mdiCheckboxMultipleMarkedOutline, mdiClose, mdiFilterRemoveOutline } from "@mdi/js";
 import { api, say, bytes, saveToDevice } from "./api";
 import { settings, jobs, setPlaying } from "./state";
@@ -133,6 +133,10 @@ export default function Library() {
   };
   const allPicked = () => shown().length > 0 && shown().every((f) => picked().has(f.id));
   const stopSelecting = () => (setSelecting(false), setPicked(new Set()));
+  // Esc leaves selecting, unless a dialog is open (that one closes first)
+  const onEsc = (e) => e.key === "Escape" && selecting() && !document.querySelector(".modal") && stopSelecting();
+  document.addEventListener("keydown", onEsc);
+  onCleanup(() => document.removeEventListener("keydown", onEsc));
 
   return (
     <section class="library">

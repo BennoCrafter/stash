@@ -3,5 +3,6 @@ import solid from "vite-plugin-solid";
 
 export default defineConfig({
   plugins: [solid()],
-  server: { proxy: { "/api": "http://localhost:8005" } },
+  // API=http://minibob.local:8008 npm run dev tries the UI against another server
+  server: { proxy: { "/api": process.env.API || "http://localhost:8005" } },
 });
