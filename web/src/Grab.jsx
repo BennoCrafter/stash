@@ -30,6 +30,10 @@ export function FormatPicker(p) {
   );
 }
 
+// What the looked-up link offers, to warn before a download that can't match the choice.
+const audioOnly = (i) => i.formats.length > 0 && i.formats.every((f) => f.vcodec === "none");
+const maxHeight = (i) => Math.max(0, ...i.formats.map((f) => +(/(\d+)x(\d+)/.exec(f.res || "")?.[2] || 0)));
+
 // Clip times: a bare number means minutes ("2" = 2:00), otherwise m:ss or h:mm:ss.
 export const toSeconds = (v) => {
   v = String(v).trim();
@@ -64,6 +68,7 @@ export default function Grab() {
           if (n === lookup) {
             setInfo(i);
             setO({ playlist: i.playlist, format_id: "" });
+            if (audioOnly(i) && o.kind === "video") setO("kind", "audio"); // nothing to watch: take the sound
           }
         } catch (e) {
           if (n === lookup) say(e.message, true);
@@ -126,6 +131,15 @@ export default function Grab() {
     );
   });
 
+  const notice = () => {
+    const i = info();
+    if (!i) return null;
+    if (audioOnly(i)) return t("This link only has audio, so it is saved as audio.");
+    const top = maxHeight(i);
+    if (o.kind === "video" && o.quality !== "best" && top && top < +o.quality) return t("This video goes up to {p}p; that is what you will get.").replace("{p}", top);
+    return null;
+  };
+
   // show what was understood: "2" becomes "2:00"
   const tidy = (k) => {
     const s = toSeconds(o[k]);
@@ -180,9 +194,10 @@ export default function Grab() {
         </Show>
 
         <div class="opts">
-          <div class="row">
-            <FormatPicker o={o} set={setO} withFormat={info()?.formats.length} />
-          </div>
+          <FormatPicker o={o} set={setO} withFormat={info()?.formats.length} />
+          <Show when={notice()}>
+            <p class="notice">{notice()}</p>
+          </Show>
           <Show when={o.kind === "format"}>
             <div class="formats">
               <For each={[...info().formats].reverse()}>

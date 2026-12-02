@@ -591,6 +591,13 @@ main {
 .item.openable {
   cursor: pointer;
 }
+/* each row's blur is its own layer: lift the one with an open ⋮ menu above the rows below it */
+.item {
+  position: relative;
+}
+.item:has(.menu-list) {
+  z-index: 10;
+}
 .item.openable:hover {
   background: rgba(30, 48, 42, 0.72);
   border-color: rgba(255, 255, 255, 0.16);
@@ -735,6 +742,63 @@ main {
   display: flex;
   gap: 2px;
 }
+/* a row's buttons: inline on wide screens, behind ⋮ on phones */
+.menu {
+  position: relative;
+  display: none;
+}
+.menu-list {
+  position: absolute;
+  z-index: 6;
+  top: calc(100% + 4px);
+  right: 0;
+  min-width: 190px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #263a33;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.45);
+  animation: drop 0.18s var(--ease);
+  transform-origin: top right;
+}
+.menu-list button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+.menu-list button:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+.menu-list button.danger {
+  color: var(--error);
+}
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-weight: 700;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+}
+.notice {
+  margin: -4px 0 0;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: rgba(90, 200, 250, 0.12);
+  color: #bfe9fb;
+  font-size: 0.88rem;
+  animation: fade 0.3s ease;
+}
 
 /* ---------- Library: filters on the side, search bar that stays put ---------- */
 .library > * {
@@ -802,6 +866,7 @@ main {
   color: var(--text);
   background: rgba(255, 255, 255, 0.12);
 }
+/* just the round search field (and the select button) floating over the list */
 .lib-bar {
   position: sticky;
   top: 76px;
@@ -809,18 +874,43 @@ main {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 58px;
+  min-height: 48px;
   margin-bottom: 12px;
-  padding: 8px;
-  border-radius: var(--r);
-  background: rgba(20, 36, 31, 0.78);
+}
+.lib-bar > .btn,
+.lib-bar .picked {
+  height: 46px;
+  border-radius: 999px;
+  background: rgba(20, 36, 31, 0.72);
   -webkit-backdrop-filter: blur(20px) saturate(1.4);
   backdrop-filter: blur(20px) saturate(1.4);
-  border: 1px solid var(--line);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--text);
+}
+.lib-bar > .btn.icon-only {
+  width: 46px;
+}
+.lib-bar > .btn.danger-fill {
+  background: #c9503f;
+}
+.lib-bar .picked {
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
 }
 .lib-bar .picked {
   flex: 1;
   font-weight: 700;
+}
+.lib-bar .search .input {
+  height: 46px;
+  border-radius: 999px;
+  background: rgba(20, 36, 31, 0.72);
+  -webkit-backdrop-filter: blur(20px) saturate(1.4);
+  backdrop-filter: blur(20px) saturate(1.4);
+}
+.lib-bar .search .input:focus {
+  background: rgba(20, 36, 31, 0.85);
 }
 .search {
   position: relative;
@@ -828,14 +918,14 @@ main {
 }
 .search .icon {
   position: absolute;
-  left: 12px;
+  z-index: 1; /* the field's blur makes its own layer; keep the icon above it */
+  left: 16px;
   top: 50%;
   transform: translateY(-50%);
   color: var(--faint);
 }
 .search .input {
-  padding-left: 38px;
-  border-radius: 10px;
+  padding-left: 44px;
 }
 
 /* ---------- Modals: a fixed-size sheet over a dim, blurred page ---------- */
@@ -1316,7 +1406,32 @@ main {
   animation: toast 0.4s var(--ease);
 }
 .toast.bad {
-  color: var(--error);
+  color: #ffb4a8;
+}
+.toast.more {
+  cursor: pointer;
+}
+.toast-more {
+  margin-left: 10px;
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.details {
+  width: min(760px, 100%);
+  height: min(520px, 100%);
+}
+.details pre {
+  flex: 1;
+  margin: 0;
+  padding: 12px;
+  overflow: auto;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.3);
+  font: 0.8rem/1.5 ui-monospace, "SF Mono", Menlo, monospace;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 
 /* ---------- Motion ---------- */
@@ -1396,6 +1511,12 @@ main {
   }
   .item .actions {
     margin-left: auto;
+  }
+  .item .actions .inline {
+    display: none;
+  }
+  .menu {
+    display: block;
   }
   /* filters become a sideways strip above the list */
   .library {
