@@ -5,7 +5,7 @@ import { settings, jobs, setPlaying } from "./state";
 import { t, lang } from "./i18n";
 import { Icon, ask } from "./ui";
 import { AUDIO } from "./Player";
-import Row from "./Row";
+import Row, { vanish } from "./Row";
 
 const fold = (s) => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
@@ -121,7 +121,7 @@ export default function Library() {
     if (!ok) return;
     const done = new Set();
     await Promise.all(list.map((f) => api(`/files/${f.id}`, { method: "DELETE" }).then(() => done.add(f.id), (e) => say(e.message, true))));
-    mutate((fs) => fs.filter((x) => !done.has(x.id)));
+    vanish([...done].map((id) => "file-" + id), () => mutate((fs) => fs.filter((x) => !done.has(x.id))));
     setPicked(new Set());
     if (!one) setSelecting(false);
   }
@@ -206,6 +206,7 @@ export default function Library() {
             <For each={shown()}>
               {(f) => (
                 <Row
+                  key={"file-" + f.id}
                   class={"file" + (f.exists ? "" : " gone")}
                   thumbs={[f.thumb, f.exists && `/api/files/${f.id}/thumb`]}
                   fallback={kindOf(f) === "audio" ? mdiMusicNote : mdiFileVideoOutline}

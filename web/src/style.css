@@ -594,6 +594,31 @@ main {
 .item.openable {
   cursor: pointer;
 }
+/* deleted rows slide out, then close the gap (Row.jsx vanish) */
+.item.leaving {
+  pointer-events: none;
+  overflow: hidden;
+  animation: item-out 0.34s var(--ease) forwards;
+}
+@keyframes item-out {
+  0% {
+    max-height: 140px;
+  }
+  45% {
+    opacity: 0;
+    transform: translateX(-24px) scale(0.98);
+    max-height: 140px;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(-24px) scale(0.98);
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    margin-bottom: -8px; /* takes the list's gap with it */
+    border-width: 0;
+  }
+}
 /* each row's blur is its own layer: lift the one with an open ⋮ menu above the rows below it */
 .item {
   position: relative;

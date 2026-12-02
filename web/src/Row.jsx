@@ -8,13 +8,27 @@ import { Icon, Thumb } from "./ui";
  * With onOpen the whole row opens the player; while selecting, a click toggles the selection instead.
  * actions: [{ icon, label, run, danger }], icon buttons on wide screens, a ⋮ menu on phones.
  */
+// rows on their way out, by key ("file-3", "job-7"); they animate before the list drops them
+const [leaving, setLeaving] = createSignal(new Set());
+
+/** Plays the exit animation on these rows, then runs `drop` to take them out of the list. */
+export function vanish(keys, drop) {
+  setLeaving(new Set([...leaving(), ...keys]));
+  setTimeout(() => {
+    drop();
+    const rest = new Set(leaving());
+    keys.forEach((k) => rest.delete(k));
+    setLeaving(rest);
+  }, matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 340);
+}
+
 export default function Row(p) {
   const activate = () => (p.selecting ? p.onSelect?.() : p.onOpen?.());
   const clickable = () => p.selecting || !!p.onOpen;
   return (
     <li
       class={"item " + (p.class || "")}
-      classList={{ openable: clickable(), selected: !!p.selected }}
+      classList={{ openable: clickable(), selected: !!p.selected, leaving: leaving().has(p.key) }}
       tabindex={clickable() ? 0 : undefined}
       role={clickable() ? "button" : undefined}
       aria-pressed={p.selecting ? !!p.selected : undefined}

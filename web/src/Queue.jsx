@@ -4,7 +4,7 @@ import { api, say, bytes, saveToDevice, explain, setDetails } from "./api";
 import { jobs, setJobs, removeJob, setPlaying } from "./state";
 import { t } from "./i18n";
 import { Icon } from "./ui";
-import Row from "./Row";
+import Row, { vanish } from "./Row";
 
 const act = (path, method = "POST") => api(path, { method }).catch((e) => say(e.message, true));
 // the friendly line on top, then the raw error and yt-dlp's log
@@ -14,7 +14,7 @@ const busy = (j) => j.status === "queued" || j.status === "running";
 export default function Queue() {
   async function clear() {
     await act("/jobs", "DELETE");
-    setJobs((js) => js.filter(busy));
+    vanish(jobs.filter((j) => !busy(j)).map((j) => "job-" + j.id), () => setJobs((js) => js.filter(busy)));
   }
 
   // a finished job opens its (first) file in the player, like a library row
@@ -35,6 +35,7 @@ export default function Queue() {
           <For each={jobs}>
             {(j) => (
               <Row
+                key={"job-" + j.id}
                 class={"job " + j.status}
                 thumbs={[j.thumb, j.files[0] && `/api/files/${j.files[0].id}/thumb`]}
                 fallback={mdiFileVideoOutline}
@@ -62,7 +63,7 @@ export default function Queue() {
                   busy(j) && { icon: mdiClose, label: t("Cancel"), run: () => act(`/jobs/${j.id}/cancel`) },
                   (j.status === "error" || j.status === "cancelled") && { icon: mdiRefresh, label: t("Retry"), run: () => act(`/jobs/${j.id}/retry`) },
                   j.log && { icon: mdiTextBoxOutline, label: t("Details"), run: () => showLog(j) },
-                  !busy(j) && { icon: mdiTrashCanOutline, label: t("Remove"), run: () => act(`/jobs/${j.id}`, "DELETE").then(() => removeJob(j.id)), danger: true },
+                  !busy(j) && { icon: mdiTrashCanOutline, label: t("Remove"), run: () => act(`/jobs/${j.id}`, "DELETE").then(() => vanish(["job-" + j.id], () => removeJob(j.id))), danger: true },
                 ].filter(Boolean)}
               >
                 <Show when={j.error}>
