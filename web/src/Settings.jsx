@@ -1,40 +1,68 @@
-import { createSignal, For, Show } from "solid-js";
+import { createSignal, createEffect, on, For, Show } from "solid-js";
 import { createStore, reconcile, unwrap } from "solid-js/store";
-import { mdiPlus, mdiTrashCanOutline, mdiFolderOutline, mdiFolderPlusOutline, mdiArrowUp, mdiUpload, mdiUpdate, mdiCheck, mdiClose } from "@mdi/js";
+import { mdiPlus, mdiTrashCanOutline, mdiFolderOutline, mdiFolderPlusOutline, mdiArrowUp, mdiUpload, mdiUpdate, mdiCheck, mdiClose, mdiStar } from "@mdi/js";
 import { api, say } from "./api";
 import { settings, setSettings } from "./state";
 import { t, lang, switchLang } from "./i18n";
-import { Icon, Seg, Dropdown, Modal } from "./ui";
+import { Icon, Seg, Modal, ask } from "./ui";
+import { FormatPicks } from "./Grab";
+
+const EDITABLE = ["targets", "default_target", "preset", "template", "sub_langs", "concurrency", "rate_limit", "extra_args", "cache_gb"];
 
 export default function Settings() {
-  // edit a copy; the shared settings only change on save
-  const [s, setS] = createStore(structuredClone(unwrap(settings)));
-  const [password, setPassword] = createSignal(null);
+  // edit a copy and save it shortly after each change; the shared settings follow on success
+  const [s, setS] = createStore(structuredClone(Object.fromEntries(EDITABLE.map((k) => [k, unwrap(settings)[k]]))));
+  const [saved, setSaved] = createSignal(false);
+  const [password, setPassword] = createSignal("");
   const [updating, setUpdating] = createSignal(false);
-  const [picker, setPicker] = createSignal(null); // index of the destination being picked
+  const [picker, setPicker] = createSignal(null); // index of the destination being picked, -1 for a new one
 
-  const applied = (r) => {
-    setSettings(reconcile(r));
-    setS(reconcile(structuredClone(r)));
-  };
+  let timer;
+  createEffect(
+    on(
+      () => JSON.stringify(s), // reads every field, so any edit triggers this
+      (snapshot) => {
+        setSaved(false);
+        clearTimeout(timer);
+        timer = setTimeout(() => save(JSON.parse(snapshot)), 600);
+      },
+      { defer: true },
+    ),
+  );
 
-  async function save(e) {
-    e.preventDefault();
+  async function save(body) {
+    body.concurrency = Math.min(Math.max(+body.concurrency || 1, 1), 8);
+    body.cache_gb = Math.max(+body.cache_gb || 0, 0);
     try {
-      const body = { ...unwrap(s), concurrency: +s.concurrency, cache_gb: +s.cache_gb };
-      if (password() !== null) body.new_password = password();
-      applied(await api("/settings", { method: "PUT", body }));
-      setPassword(null);
-      say(t("Saved"));
-    } catch (err) {
-      say(err.message, true);
+      setSettings(reconcile(await api("/settings", { method: "PUT", body })));
+      setSaved(true);
+    } catch (e) {
+      say(e.message, true);
     }
   }
 
-  function addTarget() {
-    const id = "t" + Date.now().toString(36);
-    setS("targets", (ts) => [...ts, { id, name: "", path: s.root }]);
-    setPicker(s.targets.length - 1);
+  async function setPw(pw) {
+    try {
+      setSettings(reconcile(await api("/settings", { method: "PUT", body: { new_password: pw } })));
+      setPassword("");
+      say(pw ? t("Password set") : t("Password removed"));
+    } catch (e) {
+      say(e.message, true);
+    }
+  }
+
+  async function removeTarget(tg) {
+    if (!(await ask({ title: t("Remove this destination?"), text: t("The folder and its files stay where they are."), ok: t("Remove"), danger: true }))) return;
+    setS("targets", (ts) => ts.filter((x) => x.id !== tg.id));
+    if (s.default_target === tg.id) setS("default_target", s.targets[0].id);
+  }
+
+  function picked(path) {
+    const i = picker();
+    setPicker(null);
+    const name = path.split("/").pop();
+    if (i === -1) setS("targets", (ts) => [...ts, { id: "t" + Date.now().toString(36), name, path }]);
+    else setS("targets", i, { path, name: s.targets[i].name || name });
   }
 
   async function cookies(file) {
@@ -42,7 +70,7 @@ export default function Settings() {
     const fd = new FormData();
     fd.append("file", file);
     try {
-      applied(await api("/cookies", { method: "POST", body: fd }));
+      setSettings(reconcile(await api("/cookies", { method: "POST", body: fd })));
     } catch (e) {
       say(e.message, true);
     }
@@ -61,34 +89,28 @@ export default function Settings() {
   }
 
   return (
-    <form class="settings" onSubmit={save}>
+    <div class="settings">
+      <header class="section-head">
+        <h2>{t("Settings")}</h2>
+        <span class="autosave" classList={{ on: saved() }}>
+          <Icon path={mdiCheck} /> {t("Saved")}
+        </span>
+      </header>
+
       <section class="card">
         <h2>{t("General")}</h2>
         <div class="grid">
-          <label class="field">
+          <div class="field">
             {t("Language")}
             <Seg value={lang()} onChange={switchLang} options={[["en", "English"], ["de", "Deutsch"]]} />
-          </label>
-          <label class="field">
+          </div>
+          <div class="field wide">
             {t("Default download")}
-            <Seg value={s.preset.kind} onChange={(v) => setS("preset", "kind", v)} options={[["video", t("Video")], ["audio", t("Audio")]]} />
-          </label>
-          <Show when={s.preset.kind === "video"}>
-            <label class="field">
-              {t("Quality")}
-              <Dropdown value={s.preset.quality} onChange={(v) => setS("preset", "quality", v)} options={["best", "2160", "1440", "1080", "720", "480"].map((q) => [q, q === "best" ? t("Best") : q + "p"])} />
-            </label>
-            <label class="field">
-              {t("Container")}
-              <Seg value={s.preset.container} onChange={(v) => setS("preset", "container", v)} options={[["mp4", "MP4"], ["mkv", "MKV"]]} />
-            </label>
-          </Show>
-          <Show when={s.preset.kind === "audio"}>
-            <label class="field">
-              {t("Audio format")}
-              <Seg value={s.preset.audio_format} onChange={(v) => setS("preset", "audio_format", v)} options={[["mp3", "MP3"], ["m4a", "M4A"], ["opus", "Opus"], ["flac", "FLAC"]]} />
-            </label>
-          </Show>
+            <div class="row">
+              <Seg value={s.preset.kind} onChange={(v) => setS("preset", "kind", v)} options={[["video", t("Video")], ["audio", t("Audio")]]} />
+              <FormatPicks o={s.preset} set={(k, v) => setS("preset", k, v)} />
+            </div>
+          </div>
           <label class="field wide">
             {t("Filename template")}
             <input class="input mono" value={s.template} onInput={(e) => setS("template", e.currentTarget.value)} />
@@ -102,28 +124,41 @@ export default function Settings() {
 
       <section class="card">
         <h2>{t("Destinations")}</h2>
-        <p class="hint">
-          {t("Folders inside")} <code>{s.root}</code>. {t("Mount more host folders there in compose.yml.")}
-        </p>
+        <p class="hint">{t("Where downloads are saved. You pick one each time; the default (★) is preselected. “This device” is always there too: the file goes straight to your browser.")}</p>
         <ul class="targets">
           <For each={s.targets}>
             {(tg, i) => (
-              <li>
-                <input type="radio" name="default" title={t("Default")} checked={s.default_target === tg.id} onChange={() => setS("default_target", tg.id)} />
-                <input class="input" placeholder={t("Name")} value={tg.name} onInput={(e) => setS("targets", i(), "name", e.currentTarget.value)} required />
-                <button type="button" class="btn ghost path" onClick={() => setPicker(i())}>
-                  <Icon path={mdiFolderOutline} /> <span>{tg.path}</span>
-                </button>
-                <button type="button" class="btn ghost icon-only danger" title={t("Remove")} disabled={s.targets.length === 1} onClick={() => setS("targets", (ts) => ts.filter((x) => x.id !== tg.id))}>
+              <li class="target" classList={{ default: s.default_target === tg.id }}>
+                <span class="tile"><Icon path={mdiFolderOutline} /></span>
+                <div class="info">
+                  <input class="name" value={tg.name} placeholder={t("Name")} aria-label={t("Name")} onInput={(e) => setS("targets", i(), "name", e.currentTarget.value)} />
+                  <button type="button" class="path" onClick={() => setPicker(i())} title={t("Change folder")}>
+                    {tg.path}
+                  </button>
+                </div>
+                <Show
+                  when={s.default_target === tg.id}
+                  fallback={
+                    <button type="button" class="btn ghost small" onClick={() => setS("default_target", tg.id)}>
+                      {t("Make default")}
+                    </button>
+                  }
+                >
+                  <span class="pill"><Icon path={mdiStar} /> {t("Default")}</span>
+                </Show>
+                <button type="button" class="btn ghost icon-only danger" title={t("Remove")} disabled={s.targets.length === 1} onClick={() => removeTarget(tg)}>
                   <Icon path={mdiTrashCanOutline} />
                 </button>
               </li>
             )}
           </For>
         </ul>
-        <button type="button" class="btn ghost" onClick={addTarget}>
+        <button type="button" class="btn ghost" onClick={() => setPicker(-1)}>
           <Icon path={mdiPlus} /> {t("Add destination")}
         </button>
+        <p class="hint small">
+          {t("Folders come from")} <code>{settings.root}</code> {t("in the container. To offer more host folders, mount them there in compose.yml, e.g.")} <code>/path/to/music:{settings.root}/music</code>
+        </p>
       </section>
 
       <section class="card">
@@ -153,9 +188,9 @@ export default function Settings() {
             <Icon path={mdiUpload} /> {t("Upload cookies.txt")}
             <input type="file" accept=".txt,text/plain" hidden onChange={(e) => cookies(e.currentTarget.files[0])} />
           </label>
-          <Show when={s.cookies}>
+          <Show when={settings.cookies}>
             <span class="ok"><Icon path={mdiCheck} /> {t("Cookies set")}</span>
-            <button type="button" class="btn ghost icon-only danger" title={t("Remove")} onClick={() => api("/cookies", { method: "DELETE" }).then(applied)}>
+            <button type="button" class="btn ghost icon-only danger" title={t("Remove")} onClick={() => api("/cookies", { method: "DELETE" }).then((r) => setSettings(reconcile(r)))}>
               <Icon path={mdiClose} />
             </button>
           </Show>
@@ -169,22 +204,20 @@ export default function Settings() {
             {t("Extra yt-dlp arguments")}
             <input class="input mono" placeholder="--sponsorblock-remove sponsor" value={s.extra_args} onInput={(e) => setS("extra_args", e.currentTarget.value)} />
           </label>
-          <label class="field">
-            {t("Password")}
-            <Show
-              when={password() !== null || !s.password}
-              fallback={
-                <div class="row">
-                  <span class="ok"><Icon path={mdiCheck} /> {t("Password set")}</span>
-                  <button type="button" class="btn ghost small" onClick={() => setPassword("")}>{t("Change")}</button>
-                </div>
-              }
-            >
-              <input class="input" type="password" autocomplete="new-password" placeholder={t("Empty = no password")} value={password() || ""} onInput={(e) => setPassword(e.currentTarget.value)} />
-            </Show>
-          </label>
           <div class="field">
-            yt-dlp {s.version}
+            {t("Password")}
+            <form class="row nowrap" onSubmit={(e) => (e.preventDefault(), password() && setPw(password()))}>
+              <input class="input" type="password" autocomplete="new-password" placeholder={settings.password ? "••••••" : t("No password")} value={password()} onInput={(e) => setPassword(e.currentTarget.value)} />
+              <Show when={password()}>
+                <button class="btn primary small">{t("Set")}</button>
+              </Show>
+              <Show when={settings.password && !password()}>
+                <button type="button" class="btn ghost small danger" onClick={() => setPw("")}>{t("Remove")}</button>
+              </Show>
+            </form>
+          </div>
+          <div class="field">
+            yt-dlp {settings.version}
             <button type="button" class="btn ghost" disabled={updating()} onClick={update}>
               <Icon path={mdiUpdate} class={updating() ? "spin" : ""} /> {updating() ? t("Updating…") : t("Update yt-dlp")}
             </button>
@@ -192,19 +225,10 @@ export default function Settings() {
         </div>
       </section>
 
-      <div class="savebar">
-        <button class="btn primary">{t("Save")}</button>
-      </div>
-
       <Show when={picker() !== null}>
-        <FolderPicker start={s.targets[picker()]?.path || s.root} onPick={(p) => {
-          const i = picker();
-          setS("targets", i, "path", p);
-          if (!s.targets[i].name) setS("targets", i, "name", p.split("/").pop());
-          setPicker(null);
-        }} onClose={() => setPicker(null)} />
+        <FolderPicker start={s.targets[picker()]?.path || settings.root} onPick={picked} onClose={() => setPicker(null)} />
       </Show>
-    </form>
+    </div>
   );
 }
 
@@ -214,7 +238,7 @@ function FolderPicker(p) {
   open(p.start);
 
   async function mkdir() {
-    const name = prompt(t("New folder"));
+    const name = await ask({ title: t("New folder"), value: "" });
     if (!name) return;
     try {
       const r = await api("/mkdir", { method: "POST", body: { path: dir().path, name } });
@@ -226,36 +250,36 @@ function FolderPicker(p) {
 
   return (
     <Modal onClose={p.onClose} class="picker">
-        <Show when={dir()}>
-          {(d) => (
-            <>
-              <header>
-                <button type="button" class="btn ghost icon-only" disabled={!d().parent} onClick={() => open(d().parent)} title={t("Back")}>
-                  <Icon path={mdiArrowUp} />
-                </button>
-                <code>{d().path}</code>
-                <button type="button" class="btn ghost icon-only" onClick={mkdir} title={t("New folder")}>
-                  <Icon path={mdiFolderPlusOutline} />
-                </button>
-              </header>
-              <ul>
-                <For each={d().dirs}>
-                  {(name) => (
-                    <li>
-                      <button type="button" onClick={() => open(d().path + "/" + name)}>
-                        <Icon path={mdiFolderOutline} /> {name}
-                      </button>
-                    </li>
-                  )}
-                </For>
-              </ul>
-              <footer>
-                <button type="button" class="btn ghost" onClick={p.onClose}>{t("Cancel")}</button>
-                <button type="button" class="btn primary" onClick={() => p.onPick(d().path)}>{t("Use this folder")}</button>
-              </footer>
-            </>
-          )}
-        </Show>
+      <Show when={dir()}>
+        {(d) => (
+          <>
+            <header>
+              <button type="button" class="btn ghost icon-only" disabled={!d().parent} onClick={() => open(d().parent)} title={t("Back")}>
+                <Icon path={mdiArrowUp} />
+              </button>
+              <code>{d().path}</code>
+              <button type="button" class="btn ghost icon-only" onClick={mkdir} title={t("New folder")}>
+                <Icon path={mdiFolderPlusOutline} />
+              </button>
+            </header>
+            <ul>
+              <For each={d().dirs} fallback={<li class="hint">{t("No subfolders")}</li>}>
+                {(name) => (
+                  <li>
+                    <button type="button" onClick={() => open(d().path + "/" + name)}>
+                      <Icon path={mdiFolderOutline} /> {name}
+                    </button>
+                  </li>
+                )}
+              </For>
+            </ul>
+            <footer>
+              <button type="button" class="btn ghost" onClick={p.onClose}>{t("Cancel")}</button>
+              <button type="button" class="btn primary" onClick={() => p.onPick(d().path)}>{t("Use this folder")}</button>
+            </footer>
+          </>
+        )}
+      </Show>
     </Modal>
   );
 }

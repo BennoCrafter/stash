@@ -7,7 +7,22 @@ import { t } from "./i18n";
 import { Icon, Seg, Toggle, Dropdown, Thumb } from "./ui";
 import Queue from "./Queue";
 
-const QUALITIES = ["best", "2160", "1440", "1080", "720", "480"];
+/** Video quality + container, or audio format: the same dropdowns here and in Settings. o has kind/quality/container/audio_format. */
+export function FormatPicks(p) {
+  const quality = () => [["best", t("Best available")], ["2160", "2160p · 4K"], ["1440", "1440p"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"]];
+  const audio = () => [["mp3", "MP3"], ["m4a", "M4A · AAC"], ["opus", "Opus"], ["flac", "FLAC · " + t("lossless")]];
+  return (
+    <div class="row picks">
+      <Show when={p.o.kind === "video"}>
+        <Dropdown value={p.o.quality} onChange={(v) => p.set("quality", v)} options={quality()} />
+        <Dropdown value={p.o.container} onChange={(v) => p.set("container", v)} options={[["mp4", "MP4"], ["mkv", "MKV"]]} class="narrow" />
+      </Show>
+      <Show when={p.o.kind === "audio"}>
+        <Dropdown value={p.o.audio_format} onChange={(v) => p.set("audio_format", v)} options={audio()} />
+      </Show>
+    </div>
+  );
+}
 
 export default function Grab() {
   const [url, setUrl] = createSignal("");
@@ -133,17 +148,10 @@ export default function Grab() {
         </Show>
 
         <div class="opts">
-          <Seg value={o.kind} onChange={(v) => setO("kind", v)} options={[["video", t("Video")], ["audio", t("Audio")], ...(info()?.formats.length ? [["format", t("Format")]] : [])]} />
-
-          <Show when={o.kind === "video"}>
-            <div class="row">
-              <Seg value={o.quality} onChange={(v) => setO("quality", v)} options={QUALITIES.map((q) => [q, q === "best" ? t("Best") : q + "p"])} />
-              <Seg value={o.container} onChange={(v) => setO("container", v)} options={[["mp4", "MP4"], ["mkv", "MKV"]]} />
-            </div>
-          </Show>
-          <Show when={o.kind === "audio"}>
-            <Seg value={o.audio_format} onChange={(v) => setO("audio_format", v)} options={[["mp3", "MP3"], ["m4a", "M4A"], ["opus", "Opus"], ["flac", "FLAC"]]} />
-          </Show>
+          <div class="row">
+            <Seg value={o.kind} onChange={(v) => setO("kind", v)} options={[["video", t("Video")], ["audio", t("Audio")], ...(info()?.formats.length ? [["format", t("Format")]] : [])]} />
+            <FormatPicks o={o} set={setO} />
+          </div>
           <Show when={o.kind === "format"}>
             <div class="formats">
               <For each={[...info().formats].reverse()}>
