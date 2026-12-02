@@ -137,11 +137,6 @@ export default function Library() {
   return (
     <section class="library">
       <aside class="filters">
-        <Show when={filtered()}>
-          <button class="reset" onClick={() => filters().forEach((g) => g.set("all"))}>
-            <Icon path={mdiFilterRemoveOutline} /> {t("Reset filters")}
-          </button>
-        </Show>
         <For each={filters()}>
           {(g) => (
             <div class="filter">
@@ -163,6 +158,10 @@ export default function Library() {
             </div>
           )}
         </For>
+        {/* always there, so the sidebar never shifts; grayed out while nothing is filtered */}
+        <button class="reset" disabled={!filtered()} onClick={() => filters().forEach((g) => g.set("all"))}>
+          <Icon path={mdiFilterRemoveOutline} /> {t("Reset filters")}
+        </button>
       </aside>
 
       <div class="library-main">
