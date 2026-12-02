@@ -52,6 +52,27 @@ def build_args(o, s, dest):
     return a + shlex.split(s["extra_args"])
 
 
+def overall(d):
+    """One 0..1 progress for the whole job: video and audio streams weighted by size, playlist items in turn."""
+    info = d.get("info_dict", {})
+    total = d.get("total_bytes") or d.get("total_bytes_estimate")
+    frac = 1.0 if d["status"] == "finished" else min(d.get("downloaded_bytes", 0) / total, 1) if total else 0
+    parts = info.get("requested_formats") or []
+    ids = [f.get("format_id") for f in parts]
+    if info.get("format_id") in ids:
+        sizes = [f.get("filesize") or f.get("filesize_approx") or 0 for f in parts]
+        if not all(sizes):
+            sizes = [1] * len(parts)
+        i = ids.index(info["format_id"])
+        frac = (sum(sizes[:i]) + frac * sizes[i]) / sum(sizes)
+    n = info.get("n_entries") or info.get("playlist_count")
+    if n and info.get("playlist_index"):
+        # playlist_index is the position in the whole list; with --playlist-items use the autonumber instead
+        k = info.get("playlist_autonumber") or info["playlist_index"]
+        frac = (min(k, n) - 1 + frac) / n
+    return frac
+
+
 def target_dir(o, s):
     if o.get("target") == "device":
         return str(store.CACHE)
@@ -70,24 +91,27 @@ def run(job):
     def progress(d):
         if jid in cancelled:
             raise yt_dlp.utils.DownloadCancelled()
-        if d["status"] != "downloading" or time.time() - last[0] < 0.5:
+        # throttled, but a part's last tick always gets through so the bar ends where it should
+        if d["status"] == "downloading" and time.time() - last[0] < 0.4:
             return
         last[0] = time.time()
         info = d.get("info_dict", {})
-        total = d.get("total_bytes") or d.get("total_bytes_estimate")
         n = info.get("n_entries") or info.get("playlist_count")
         store.x(
             "UPDATE jobs SET progress=?, speed=?, eta=?, item=? WHERE id=?",
-            (d.get("downloaded_bytes", 0) / total) if total else 0,
+            overall(d),
             d.get("speed"),
             d.get("eta"),
-            f"{info.get('playlist_index')}/{n}" if n else None,
+            f"{info.get('playlist_autonumber') or info.get('playlist_index')}/{n}" if n else None,
             jid,
         )
         notify(jid)
 
     def finished(d):
         # MoveFiles is the last postprocessor: the file is at its final path now.
+        if d["status"] == "started" and d["postprocessor"] == "Merger":
+            store.x("UPDATE jobs SET speed=NULL, eta=NULL WHERE id=?", jid)  # the UI then shows "processing"
+            notify(jid)
         if d["status"] == "finished" and d["postprocessor"] == "MoveFiles":
             info = d["info_dict"]
             path = info["filepath"]

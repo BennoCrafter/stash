@@ -25,4 +25,11 @@ assert p["outtmpl"]["default"].startswith("%(playlist_title)s/") and "(clip " in
 
 assert parse({"kind": "format", "format_id": "137+ba/137"})["format"] == "137+ba/137"
 assert store.inside_root("/mnt/../etc") is None
+# progress: a 300-byte video then a 100-byte audio stream, in item 2 of 4
+parts = [{"format_id": "v", "filesize": 300}, {"format_id": "a", "filesize": 100}]
+tick = lambda fid, done, **i: worker.overall({"status": "downloading", "downloaded_bytes": done, "total_bytes": 100 if fid == "a" else 300,
+                                               "info_dict": {"format_id": fid, "requested_formats": parts, **i}})
+assert tick("v", 150) == 0.375 and tick("a", 50) == 0.875
+assert tick("a", 100, n_entries=4, playlist_index=2) == 0.5
+assert worker.overall({"status": "finished", "info_dict": {}}) == 1
 print("ok")
