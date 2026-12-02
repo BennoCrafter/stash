@@ -4,7 +4,7 @@ import { mdiPlus, mdiTrashCanOutline, mdiFolderOutline, mdiFolderPlusOutline, md
 import { api, say } from "./api";
 import { settings, setSettings } from "./state";
 import { t, lang, switchLang } from "./i18n";
-import { Icon, Seg } from "./ui";
+import { Icon, Seg, Dropdown, Modal } from "./ui";
 
 export default function Settings() {
   // edit a copy; the shared settings only change on save
@@ -76,9 +76,7 @@ export default function Settings() {
           <Show when={s.preset.kind === "video"}>
             <label class="field">
               {t("Quality")}
-              <select class="input" onChange={(e) => setS("preset", "quality", e.currentTarget.value)}>
-                <For each={["best", "2160", "1440", "1080", "720", "480"]}>{(q) => <option value={q} selected={s.preset.quality === q}>{q === "best" ? t("Best") : q + "p"}</option>}</For>
-              </select>
+              <Dropdown value={s.preset.quality} onChange={(v) => setS("preset", "quality", v)} options={["best", "2160", "1440", "1080", "720", "480"].map((q) => [q, q === "best" ? t("Best") : q + "p"])} />
             </label>
             <label class="field">
               {t("Container")}
@@ -227,8 +225,7 @@ function FolderPicker(p) {
   }
 
   return (
-    <div class="modal" onClick={(e) => e.target === e.currentTarget && p.onClose()}>
-      <div class="picker card">
+    <Modal onClose={p.onClose} class="picker">
         <Show when={dir()}>
           {(d) => (
             <>
@@ -259,7 +256,6 @@ function FolderPicker(p) {
             </>
           )}
         </Show>
-      </div>
-    </div>
+    </Modal>
   );
 }

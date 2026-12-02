@@ -1,9 +1,9 @@
 import { For, Show } from "solid-js";
-import { mdiClose, mdiRefresh, mdiTrashCanOutline, mdiCheck, mdiAlertCircleOutline, mdiDownload, mdiTrayFull } from "@mdi/js";
+import { mdiClose, mdiRefresh, mdiTrashCanOutline, mdiCheck, mdiAlertCircleOutline, mdiDownload, mdiTrayFull, mdiFileVideoOutline } from "@mdi/js";
 import { api, say, bytes, saveToDevice } from "./api";
 import { jobs, setJobs, removeJob } from "./state";
 import { t } from "./i18n";
-import { Icon } from "./ui";
+import { Icon, Thumb } from "./ui";
 
 const act = (path, method = "POST") => api(path, { method }).catch((e) => say(e.message, true));
 
@@ -31,9 +31,7 @@ export default function Queue() {
             {(j) => (
               <li class={"job " + j.status}>
                 <div class="thumb">
-                  <Show when={j.thumb}>
-                    <img src={j.thumb} alt="" loading="lazy" referrerpolicy="no-referrer" />
-                  </Show>
+                  <Thumb srcs={[j.thumb, j.files[0] && `/api/files/${j.files[0].id}/thumb`]} fallback={mdiFileVideoOutline} />
                 </div>
                 <div class="body">
                   <div class="title" title={j.url}>{j.title || j.url}</div>

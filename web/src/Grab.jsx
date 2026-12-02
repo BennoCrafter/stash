@@ -1,10 +1,10 @@
-import { createSignal, createEffect, on, For, Show, onMount } from "solid-js";
+import { createSignal, createEffect, on, For, Show, onMount, onCleanup } from "solid-js";
 import { createStore } from "solid-js/store";
-import { mdiContentPaste, mdiDownload, mdiLoading, mdiPlaylistPlay, mdiAccount, mdiClockOutline } from "@mdi/js";
+import { mdiContentPaste, mdiDownload, mdiLoading, mdiPlaylistPlay, mdiAccount, mdiClockOutline, mdiFileVideoOutline } from "@mdi/js";
 import { api, say, bytes, duration } from "./api";
 import { settings, sendWhenDone } from "./state";
 import { t } from "./i18n";
-import { Icon, Seg, Toggle } from "./ui";
+import { Icon, Seg, Toggle, Dropdown, Thumb } from "./ui";
 import Queue from "./Queue";
 
 const QUALITIES = ["best", "2160", "1440", "1080", "720", "480"];
@@ -69,6 +69,15 @@ export default function Grab() {
     }
   }
 
+  // Ready to paste: focus the link field on open and whenever the window comes back, but not on phones (keyboard pops up).
+  let input;
+  const focus = () => !matchMedia("(pointer: coarse)").matches && !document.activeElement?.matches("input, textarea, [contenteditable]") && input?.focus();
+  onMount(() => {
+    focus();
+    addEventListener("focus", focus);
+    onCleanup(() => removeEventListener("focus", focus));
+  });
+
   // Share sheet (PWA share target) lands on /?url=… or /?text=…: queue it right away with the defaults.
   onMount(() => {
     const p = new URLSearchParams(location.search);
@@ -88,7 +97,7 @@ export default function Grab() {
     <>
       <form class="card grab" onSubmit={grab}>
         <div class="url-row">
-          <input id="url" class="input big" type="url" inputmode="url" autocomplete="off" placeholder={t("Paste a link from YouTube or 1000+ other sites")} value={url()} onInput={(e) => setUrl(e.currentTarget.value)} />
+          <input id="url" ref={input} class="input big" type="url" inputmode="url" autocomplete="off" placeholder={t("Paste a link from YouTube or 1000+ other sites")} value={url()} onInput={(e) => setUrl(e.currentTarget.value)} />
           <button type="button" class="btn ghost" onClick={paste} title={t("Paste")}>
             <Icon path={mdiContentPaste} />
           </button>
@@ -102,9 +111,9 @@ export default function Grab() {
         <Show when={info()}>
           {(i) => (
             <div class="preview">
-              <Show when={i().thumb}>
-                <img src={i().thumb} alt="" referrerpolicy="no-referrer" />
-              </Show>
+              <div class="cover">
+                <Thumb srcs={[i().thumb]} fallback={mdiFileVideoOutline} />
+              </div>
               <div>
                 <div class="title">{i().title}</div>
                 <div class="meta">
@@ -189,10 +198,7 @@ export default function Grab() {
         <div class="go">
           <label class="field inline">
             {t("Save to")}
-            <select class="input" onChange={(e) => setO("target", e.currentTarget.value)}>
-              <For each={settings.targets}>{(tg) => <option value={tg.id} selected={o.target === tg.id}>{tg.name}</option>}</For>
-              <option value="device" selected={o.target === "device"}>{t("This device")}</option>
-            </select>
+            <Dropdown value={o.target} onChange={(v) => setO("target", v)} options={[...settings.targets.map((tg) => [tg.id, tg.name]), ["device", t("This device")]]} />
           </label>
           <button class="btn primary" disabled={!url().trim() || busy()}>
             <Icon path={mdiDownload} /> {t("Download")}
