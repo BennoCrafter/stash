@@ -13,8 +13,10 @@ DATA = Path(os.environ.get("STASH_DATA", "data")).resolve()
 ROOT = Path(os.environ.get("STASH_ROOT", "/mnt")).resolve()
 CACHE = DATA / "cache"
 COOKIES = DATA / "cookies.txt"
+BACKGROUNDS = DATA / "backgrounds"
 DATA.mkdir(parents=True, exist_ok=True)
 CACHE.mkdir(exist_ok=True)
+BACKGROUNDS.mkdir(exist_ok=True)
 
 # Plain settings: add one here and it shows up on the settings page, saved and validated, nothing else to touch.
 # label/hint/placeholder are [English, German].
@@ -41,6 +43,7 @@ DEFAULTS = {
     "default_target": "downloads",
     "preset": {"kind": "video", "quality": "1080", "container": "mp4", "audio_format": "mp3", "audio_quality": "0"},
     "password": "",  # sha256 hex, empty = no login
+    "background": {"selected": "preset-sage", "list": []},  # web/src/background.jsx
     **{f["key"]: f["default"] for f in FIELDS},
 }
 

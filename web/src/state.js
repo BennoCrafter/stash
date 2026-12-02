@@ -6,6 +6,8 @@ export const [jobs, setJobs] = createStore([]);
 export const [settings, setSettings] = createStore({ targets: [], preset: {} });
 // the file open in the player, from the queue or the library
 export const [playing, setPlaying] = createSignal(null);
+// the background being edited in Settings, shown live before it is saved
+export const [draftBackground, setDraftBackground] = createSignal(null);
 
 // Jobs started from this tab with "This device": their files get pushed to the browser when done.
 const forDevice = new Set();

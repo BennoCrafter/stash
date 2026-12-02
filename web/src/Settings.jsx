@@ -1,10 +1,11 @@
-import { createSignal, createEffect, on, For, Show, Switch, Match } from "solid-js";
+import { createSignal, createEffect, on, onCleanup, For, Show, Switch, Match } from "solid-js";
 import { createStore, reconcile, unwrap } from "solid-js/store";
 import { mdiPlus, mdiTrashCanOutline, mdiFolderOutline, mdiFolderPlusOutline, mdiArrowUp, mdiUpload, mdiUpdate, mdiCheck, mdiClose, mdiStar } from "@mdi/js";
 import { api, say } from "./api";
-import { settings, setSettings } from "./state";
+import { settings, setSettings, setDraftBackground } from "./state";
+import Backgrounds from "./Backgrounds";
 import { t, lang, switchLang } from "./i18n";
-import { Icon, Seg, Modal, Dropdown, Toggle, ask } from "./ui";
+import { Icon, Seg, Modal, Dropdown, Toggle, ask, closeTop } from "./ui";
 import { FormatPicker } from "./Grab";
 
 // [English, German] from the server's field list
@@ -39,11 +40,15 @@ const Fields = (p) => <For each={settings.fields.filter((f) => f.section === p.s
 
 export default function Settings() {
   // edit a copy and save it shortly after each change; the shared settings follow on success
-  const keys = ["targets", "default_target", "preset", ...settings.fields.map((f) => f.key)];
+  const keys = ["targets", "default_target", "preset", "background", ...settings.fields.map((f) => f.key)];
   const [s, setS] = createStore(structuredClone(Object.fromEntries(keys.map((k) => [k, unwrap(settings)[k]]))));
   const [password, setPassword] = createSignal("");
   const [updating, setUpdating] = createSignal(false);
   const [picker, setPicker] = createSignal(null); // index of the destination being picked, -1 for a new one
+
+  // the page shows the background being edited right away
+  setDraftBackground(s.background);
+  onCleanup(() => setDraftBackground(null));
 
   let timer;
   createEffect(
@@ -129,6 +134,11 @@ export default function Settings() {
           </div>
           <Fields section="general" s={s} set={setS} />
         </div>
+      </section>
+
+      <section class="card">
+        <h2>{t("Background")}</h2>
+        <Backgrounds value={s.background} set={(...a) => setS("background", ...a)} />
       </section>
 
       <section class="card">
@@ -268,7 +278,7 @@ function FolderPicker(p) {
               </For>
             </ul>
             <footer>
-              <button type="button" class="btn ghost" onClick={p.onClose}>{t("Cancel")}</button>
+              <button type="button" class="btn ghost" onClick={closeTop}>{t("Cancel")}</button>
               <button type="button" class="btn primary" onClick={() => p.onPick(d().path)}>{t("Use this folder")}</button>
             </footer>
           </>

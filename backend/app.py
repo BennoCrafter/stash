@@ -332,6 +332,28 @@ def delete_cookies():
     return public_settings()
 
 
+@app.post("/api/backgrounds")
+async def add_background(request: Request):
+    """A background image, already scaled down and re-encoded by the browser."""
+    kind = request.headers.get("content-type", "")
+    ext = {"image/webp": "webp", "image/jpeg": "jpg", "image/png": "png"}.get(kind)
+    body = await request.body()
+    if not ext or len(body) > 15_000_000:
+        raise HTTPException(400, "not a usable image")
+    name = f"{os.urandom(8).hex()}.{ext}"
+    (store.BACKGROUNDS / name).write_bytes(body)
+    # shortcut: images of deleted backgrounds stay in data/backgrounds; sweep them if that ever matters
+    return {"url": f"/api/backgrounds/{name}"}
+
+
+@app.get("/api/backgrounds/{name}")
+def background(name: str):
+    f = store.BACKGROUNDS / os.path.basename(name)
+    if not f.is_file():
+        raise HTTPException(404)
+    return FileResponse(f, headers={"Cache-Control": "max-age=31536000, immutable"})
+
+
 @app.post("/api/update")
 def update():
     r = subprocess.run([sys.executable, "-m", "pip", "install", "-U", "--no-cache-dir", "yt-dlp"], capture_output=True, text=True)
