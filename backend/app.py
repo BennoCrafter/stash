@@ -148,12 +148,18 @@ def retry(job_id: int):
 @app.delete("/api/jobs/{job_id}")
 def remove_job(job_id: int):
     store.x("DELETE FROM jobs WHERE id=? AND status NOT IN ('running','queued')", job_id)
-    return {"ok": True}
+    return detach_files()
 
 
 @app.delete("/api/jobs")
 def clear_jobs():
     store.x("DELETE FROM jobs WHERE status NOT IN ('running','queued')")
+    return detach_files()
+
+
+def detach_files():
+    # SQLite hands a freed job id to the next job; its files must not show up under that one
+    store.x("UPDATE files SET job_id=NULL WHERE job_id NOT IN (SELECT id FROM jobs)")
     return {"ok": True}
 
 
@@ -197,6 +203,23 @@ def raw(file_id: int, download: bool = False):
     return FileResponse(f["path"], filename=f["name"], content_disposition_type="attachment" if download else "inline")
 
 
+@app.get("/api/files/{file_id}/thumb")
+def thumb(file_id: int):
+    """A frame (or the embedded cover) cut from the file, for sites that give no thumbnail; cached in data/thumbs."""
+    out = store.DATA / "thumbs" / f"{file_id}.jpg"
+    if not out.exists():
+        f = get_file(file_id)
+        if not f["exists"]:
+            raise HTTPException(404)
+        out.parent.mkdir(exist_ok=True)
+        # thumbnail filter: the most typical frame of the first 100, skips black intros
+        cmd = ["ffmpeg", "-v", "error", "-y", "-i", f["path"], "-vf", "thumbnail,scale=480:-2", "-frames:v", "1", str(out)]
+        if subprocess.run(cmd, capture_output=True, timeout=60).returncode or not out.exists():
+            out.unlink(missing_ok=True)
+            raise HTTPException(404, "no picture in this file")
+    return FileResponse(out, headers={"Cache-Control": "max-age=86400"})
+
+
 @app.patch("/api/files/{file_id}")
 def rename(file_id: int, body: dict):
     f = get_file(file_id)
@@ -216,6 +239,7 @@ def delete_file(file_id: int):
     f = get_file(file_id)
     if f["exists"]:
         os.remove(f["path"])
+    (store.DATA / "thumbs" / f"{file_id}.jpg").unlink(missing_ok=True)
     store.x("DELETE FROM files WHERE id=?", file_id)
     return {"ok": True}
 
