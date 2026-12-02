@@ -16,18 +16,48 @@ COOKIES = DATA / "cookies.txt"
 DATA.mkdir(parents=True, exist_ok=True)
 CACHE.mkdir(exist_ok=True)
 
+# Plain settings: add one here and it shows up on the settings page, saved and validated, nothing else to touch.
+# label/hint/placeholder are [English, German].
+FIELDS = [
+    {"section": "general", "key": "template", "type": "text", "default": "%(title)s [%(id)s].%(ext)s", "mono": True, "wide": True,
+     "label": ["Filename template", "Dateinamen-Vorlage"],
+     "hint": ["yt-dlp output template, e.g. %(uploader)s/%(title)s.%(ext)s", "yt-dlp-Vorlage, z. B. %(uploader)s/%(title)s.%(ext)s"]},
+    {"section": "general", "key": "sub_langs", "type": "text", "default": "en,de", "placeholder": "en,de",
+     "label": ["Subtitle languages", "Untertitel-Sprachen"]},
+    {"section": "limits", "key": "concurrency", "type": "number", "default": 2, "min": 1, "max": 8,
+     "label": ["Downloads at once", "Gleichzeitige Downloads"]},
+    {"section": "limits", "key": "rate_limit", "type": "text", "default": "",
+     "label": ["Rate limit", "Bandbreite"], "placeholder": ["e.g. 5M, empty = none", "z. B. 5M, leer = keins"]},
+    {"section": "limits", "key": "cache_gb", "type": "number", "default": 20, "min": 0, "max": 10000,
+     "label": ["Device cache (GB)", "Geräte-Cache (GB)"],
+     "hint": ["Files sent to a device stay here for the library; the oldest go first.",
+              "An Geräte gesendete Dateien bleiben hier für die Bibliothek; die ältesten fliegen zuerst raus."]},
+    {"section": "advanced", "key": "extra_args", "type": "text", "default": "", "mono": True, "wide": True,
+     "placeholder": "--sponsorblock-remove sponsor", "label": ["Extra yt-dlp arguments", "Zusätzliche yt-dlp-Argumente"]},
+]
+
 DEFAULTS = {
     "targets": [{"id": "downloads", "name": "Downloads", "path": str(ROOT / "downloads")}],
     "default_target": "downloads",
-    "preset": {"kind": "video", "quality": "1080", "container": "mp4", "audio_format": "mp3"},
-    "template": "%(title)s [%(id)s].%(ext)s",
-    "sub_langs": "en,de",
-    "concurrency": 2,
-    "rate_limit": "",
-    "extra_args": "",
-    "cache_gb": 20,
+    "preset": {"kind": "video", "quality": "1080", "container": "mp4", "audio_format": "mp3", "audio_quality": "0"},
     "password": "",  # sha256 hex, empty = no login
+    **{f["key"]: f["default"] for f in FIELDS},
 }
+
+
+def clean(key, value):
+    """Coerce a plain field's value to its type and range."""
+    f = next((f for f in FIELDS if f["key"] == key), None)
+    if f and f["type"] == "number":
+        try:
+            value = float(value)
+        except (TypeError, ValueError):
+            value = f["default"]
+        value = min(max(value, f.get("min", value)), f.get("max", value))
+        value = int(value) if value == int(value) else value
+    elif f and f["type"] == "text":
+        value = str(value or "")
+    return value
 
 _settings_file = DATA / "settings.json"
 _lock = threading.Lock()

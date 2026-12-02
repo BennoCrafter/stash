@@ -5,6 +5,7 @@ import tempfile
 os.environ["STASH_DATA"] = tempfile.mkdtemp()
 import yt_dlp
 
+import dl
 import store
 import worker
 
@@ -16,7 +17,8 @@ v = parse({"kind": "video", "quality": "720", "container": "mkv", "subs": True})
 assert v["format"] == "bv*[height<=720]+ba/b[height<=720]" and v["merge_output_format"] == "mkv"
 assert "FFmpegEmbedSubtitle" in pp_keys(v) and v["noplaylist"]
 
-a = parse({"kind": "audio", "audio_format": "opus"})
+a = parse({"kind": "audio", "audio_format": "opus", "audio_quality": "192K"})
+assert next(p for p in a["postprocessors"] if p["key"] == "FFmpegExtractAudio")["preferredquality"] == "192"
 assert a["format"] == "ba/b" and "FFmpegExtractAudio" in pp_keys(a) and "EmbedThumbnail" in pp_keys(a)
 
 p = parse({"kind": "video", "quality": "best", "playlist": True, "items": "1-3", "clip_start": "1:00", "clip_end": "2:00"})
@@ -27,9 +29,9 @@ assert parse({"kind": "format", "format_id": "137+ba/137"})["format"] == "137+ba
 assert store.inside_root("/mnt/../etc") is None
 # progress: a 300-byte video then a 100-byte audio stream, in item 2 of 4
 parts = [{"format_id": "v", "filesize": 300}, {"format_id": "a", "filesize": 100}]
-tick = lambda fid, done, **i: worker.overall({"status": "downloading", "downloaded_bytes": done, "total_bytes": 100 if fid == "a" else 300,
+tick = lambda fid, done, **i: dl.overall({"status": "downloading", "downloaded_bytes": done, "total_bytes": 100 if fid == "a" else 300,
                                                "info_dict": {"format_id": fid, "requested_formats": parts, **i}})
 assert tick("v", 150) == 0.375 and tick("a", 50) == 0.875
 assert tick("a", 100, n_entries=4, playlist_index=2) == 0.5
-assert worker.overall({"status": "finished", "info_dict": {}}) == 1
+assert dl.overall({"status": "finished", "info_dict": {}}) == 1
 print("ok")
