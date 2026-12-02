@@ -112,14 +112,22 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-/** Dimmed, blurred backdrop; Esc or a click outside closes it. */
+/** Closes the topmost modal, with its exit animation (for close buttons inside one). */
+export const closeTop = () => stack.at(-1)?.();
+
+/** Dimmed, blurred backdrop; Esc, a click outside or closeTop() fades it out, then calls onClose. */
 export function Modal(p) {
-  const close = () => p.onClose();
+  const [leaving, setLeaving] = createSignal(false);
+  const close = () => {
+    if (leaving()) return;
+    setLeaving(true);
+    setTimeout(() => p.onClose(), matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 180);
+  };
   stack.push(close);
   onCleanup(() => stack.splice(stack.indexOf(close), 1));
   return (
     <Portal>
-      <div class="modal" onClick={(e) => e.target === e.currentTarget && p.onClose()}>
+      <div class="modal" classList={{ leaving: leaving() }} onClick={(e) => e.target === e.currentTarget && close()}>
         <div class={"sheet " + (p.class || "")} role="dialog" aria-modal="true">
           {p.children}
         </div>
@@ -150,9 +158,11 @@ export function Dialogs() {
     <Show when={dialog()}>
       {(d) => {
         const [text, setText] = createSignal(d().value ?? "");
+        // read before closing: once the dialog is gone, d() throws (stale read)
+        const { resolve } = d();
         const done = (result) => {
           setDialog(null);
-          d().resolve(result);
+          resolve(result);
         };
         const prompting = d().value !== undefined;
         return (
@@ -172,7 +182,7 @@ export function Dialogs() {
                 <input class="input" value={text()} onInput={(e) => setText(e.currentTarget.value)} ref={(el) => setTimeout(() => el.select())} />
               </Show>
               <footer>
-                <button type="button" class="btn ghost" onClick={() => done(null)}>
+                <button type="button" class="btn ghost" onClick={closeTop}>
                   {t("Cancel")}
                 </button>
                 <button class={"btn " + (d().danger ? "danger-fill" : "primary")} ref={(el) => !prompting && setTimeout(() => el.focus())}>
@@ -196,7 +206,7 @@ export function Details() {
           <header>
             <span class="title">{d().title}</span>
             <button class="btn ghost small" onClick={() => copy(d().text)}>{t("Copy")}</button>
-            <button class="btn ghost small" onClick={() => setDetails(null)}>{t("Close")}</button>
+            <button class="btn ghost small" onClick={closeTop}>{t("Close")}</button>
           </header>
           <pre>{d().text}</pre>
         </Modal>

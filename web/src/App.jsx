@@ -1,7 +1,8 @@
 import { createSignal, onMount, Show, Switch, Match, onCleanup } from "solid-js";
 import { mdiTrayArrowDown, mdiPlayBoxMultipleOutline, mdiCogOutline } from "@mdi/js";
 import { api, needLogin, setNeedLogin, toast, say, setDetails } from "./api";
-import { load, jobs, playing, setPlaying } from "./state";
+import { load, jobs, playing, setPlaying, settings, draftBackground } from "./state";
+import { Backdrop, find } from "./background";
 import { t, lang, switchLang } from "./i18n";
 import { Icon, Dialogs, Details } from "./ui";
 import Player from "./Player";
@@ -34,8 +35,14 @@ export default function App() {
 
   const active = () => jobs.filter((j) => j.status === "running" || j.status === "queued").length;
 
+  const background = () => {
+    const b = draftBackground() || settings.background;
+    return find(b?.selected, b?.list);
+  };
+
   return (
     <>
+      <Backdrop bg={background()} class="page-bg" />
       <header class="top" classList={{ scrolled: scrolled() }}>
         <a class="brand" href="#grab">
           <img src="/icon.svg" alt="" /> Stash
@@ -65,7 +72,7 @@ export default function App() {
         </Show>
       </main>
 
-      <Show when={playing()}>{(f) => <Player file={f()} onClose={() => setPlaying(null)} />}</Show>
+      <Show when={playing()} keyed>{(f) => <Player file={f} onClose={() => setPlaying(null)} />}</Show>
       <Dialogs />
       <Details />
 
