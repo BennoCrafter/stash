@@ -1,1 +1,19 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><defs><linearGradient id="bg" x1="14.6%" y1="14.6%" x2="85.4%" y2="85.4%"><stop offset="0" stop-color="#d9884f"/><stop offset="1" stop-color="#8a3f1f"/></linearGradient><linearGradient id="hl" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".28"/><stop offset=".5" stop-color="#fff" stop-opacity="0"/></linearGradient><filter id="sh" x="-30%" y="-30%" width="160%" height="160%"><feDropShadow dx="0" dy="1.23" stdDeviation="1.02" flood-color="#000" flood-opacity="0.35"/></filter></defs><rect x="0" y="0" width="512" height="512" rx="115" fill="url(#bg)"/><rect x="0" y="0" width="512" height="512" rx="115" fill="url(#hl)"/><g transform="translate(115.20 115.20) scale(11.7333)" filter="url(#sh)" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="5" x="2" y="3" rx="1" /><path d="M4 8v11a2 2 0 0 0 2 2h.343" /><path d="M20 8v11a2 2 0 0 1-2 2h-.343" /><path d="m9 18 3 3 3-3" /><path d="M12 12v9" /></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#4cc3ec"/>
+      <stop offset="1" stop-color="#1c5f9c"/>
+    </linearGradient>
+    <linearGradient id="hl" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fff" stop-opacity=".22"/>
+      <stop offset=".5" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="116" fill="url(#bg)"/>
+  <rect width="512" height="512" rx="116" fill="url(#hl)"/>
+  <g fill="none" stroke="#fff" stroke-width="34" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="124" y="132" width="264" height="68" rx="18"/>
+    <path d="M152 200v148a32 32 0 0 0 32 32h144a32 32 0 0 0 32-32V200"/>
+    <path d="M256 238v96m-44-44 44 44 44-44"/>
+  </g>
+</svg>
