@@ -1,22 +1,102 @@
-import { createResource, createSignal, For, Show } from "solid-js";
-import { mdiPlay, mdiDownload, mdiPencil, mdiTrashCanOutline, mdiMagnify, mdiFolderOutline, mdiCellphone, mdiMusicNote, mdiFileVideoOutline } from "@mdi/js";
+import { createResource, createSignal, createMemo, For, Show } from "solid-js";
+import { mdiDownload, mdiPencil, mdiTrashCanOutline, mdiMagnify, mdiFolderOutline, mdiCellphone, mdiMusicNote, mdiFileVideoOutline, mdiCheckboxMultipleMarkedOutline, mdiClose } from "@mdi/js";
 import { api, say, bytes, saveToDevice } from "./api";
 import { settings, jobs, setPlaying } from "./state";
 import { t, lang } from "./i18n";
-import { Icon, Thumb, ask } from "./ui";
+import { Icon, ask } from "./ui";
 import { AUDIO } from "./Player";
+import Row from "./Row";
+
+const fold = (s) => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+
+// edit distance, for typos
+function distance(a, b) {
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    row = next;
+  }
+  return row[b.length];
+}
+
+/**
+ * Every query word must match the text: as a substring (best), as letters in order within a short stretch
+ * (skipped letters, "mtzoo"), or as a word with a typo or two ("zooo", "weihnachtsman"). 0 = no match.
+ */
+export function fuzzy(query, text) {
+  const hay = fold(text);
+  const words = hay.split(/[^a-z0-9äöüß]+/);
+  let score = 0;
+  for (const word of fold(query).split(/\s+/).filter(Boolean)) {
+    if (hay.includes(word)) {
+      score += 3;
+      continue;
+    }
+    let i = -1, first = -1;
+    for (const ch of word) {
+      i = hay.indexOf(ch, i + 1);
+      if (i < 0) break;
+      if (first < 0) first = i;
+    }
+    if (i >= 0 && i - first <= word.length * 2) {
+      score += 2;
+      continue;
+    }
+    const typos = word.length >= 7 ? 2 : word.length >= 3 ? 1 : 0;
+    // compare with whole words and with their starts, so a half-typed word with a typo still counts
+    if (typos && words.some((w) => distance(word, w) <= typos || distance(word, w.slice(0, word.length)) <= typos)) {
+      score += 1;
+      continue;
+    }
+    return 0;
+  }
+  return score || 1;
+}
+// self-check, runs once on load
+console.assert(fuzzy("zooo", "Me at the zoo") && fuzzy("weihnachtsman", "Der neue Weihnachtsmann") && fuzzy("tame", "Tame Impala") && !fuzzy("xyz", "Me at the zoo"), "fuzzy search");
+
+const DAY = 86400;
 
 export default function Library() {
   // refetch whenever a job finishes
   const [files, { mutate }] = createResource(() => jobs.filter((j) => j.status === "done").length, () => api("/files"));
-  const [filter, setFilter] = createSignal("");
+  const [query, setQuery] = createSignal("");
+  const [kind, setKind] = createSignal("all");
+  const [place, setPlace] = createSignal("all");
+  const [age, setAge] = createSignal("all");
+  const [state, setState] = createSignal("all");
   const [editing, setEditing] = createSignal(null);
+  const [selecting, setSelecting] = createSignal(false);
+  const [picked, setPicked] = createSignal(new Set());
 
-  const shown = () => {
-    const f = filter().toLowerCase();
-    return (files() || []).filter((x) => !f || (x.title + x.name).toLowerCase().includes(f));
-  };
+  const kindOf = (f) => (AUDIO.test(f.name) ? "audio" : "video");
+  const placeOf = (f) => (f.target === "device" ? "device" : f.target);
   const where = (f) => (f.target === "device" ? t("This device") : settings.targets.find((tg) => tg.id === f.target)?.name || f.path.split("/").slice(-2, -1)[0]);
+
+  const filters = () => [
+    { title: t("Type"), value: kind, set: setKind, of: kindOf, options: [["all", t("All")], ["video", t("Video")], ["audio", t("Audio")]] },
+    { title: t("Saved in"), value: place, set: setPlace, of: placeOf, options: [["all", t("All")], ...settings.targets.map((tg) => [tg.id, tg.name]), ["device", t("This device")]] },
+    {
+      title: t("Added"), value: age, set: setAge, options: [["all", t("Any time")], ["1", t("Today")], ["7", t("Last 7 days")], ["30", t("Last 30 days")]],
+      test: (f, v) => Date.now() / 1000 - f.created < +v * DAY,
+    },
+    { title: t("Status"), value: state, set: setState, of: (f) => (f.exists ? "here" : "gone"), options: [["all", t("All")], ["here", t("Available")], ["gone", t("Removed")]] },
+  ];
+  const passes = (f, g, v) => v === "all" || (g.test ? g.test(f, v) : g.of(f) === v);
+
+  const shown = createMemo(() => {
+    const q = query().trim();
+    const list = (files() || []).filter((f) => filters().every((g) => passes(f, g, g.value())));
+    if (!q) return list;
+    return list
+      .map((f) => [fuzzy(q, `${f.title} ${f.name} ${where(f)}`), f])
+      .filter(([s]) => s)
+      .sort((a, b) => b[0] - a[0]) // stable: equal scores keep newest first
+      .map(([, f]) => f);
+  });
+  // how many a filter option would show, given the other filters
+  const count = (g, v) => (files() || []).filter((f) => passes(f, g, v) && filters().every((o) => o === g || passes(f, o, o.value()))).length;
 
   async function rename(f, name) {
     setEditing(null);
@@ -29,80 +109,130 @@ export default function Library() {
     }
   }
 
-  async function remove(f) {
-    if (!(await ask({ title: t("Delete this file?"), text: f.name, ok: t("Delete"), danger: true }))) return;
-    await api(`/files/${f.id}`, { method: "DELETE" }).catch((e) => say(e.message, true));
-    mutate((fs) => fs.filter((x) => x.id !== f.id));
+  async function remove(list) {
+    const one = list.length === 1;
+    const ok = await ask({
+      title: one ? t("Delete this file?") : t("Delete {n} files?").replace("{n}", list.length),
+      text: one ? list[0].name : t("They are removed from the disk and the library."),
+      ok: t("Delete"),
+      danger: true,
+    });
+    if (!ok) return;
+    const done = new Set();
+    await Promise.all(list.map((f) => api(`/files/${f.id}`, { method: "DELETE" }).then(() => done.add(f.id), (e) => say(e.message, true))));
+    mutate((fs) => fs.filter((x) => !done.has(x.id)));
+    setPicked(new Set());
+    if (!one) setSelecting(false);
   }
 
-  // buttons and the rename field inside the row must not also open the player
-  const own = (fn) => (e) => {
-    e.stopPropagation();
-    fn();
+  const toggle = (id) => {
+    const s = new Set(picked());
+    s.has(id) ? s.delete(id) : s.add(id);
+    setPicked(s);
   };
+  const allPicked = () => shown().length > 0 && shown().every((f) => picked().has(f.id));
+  const stopSelecting = () => (setSelecting(false), setPicked(new Set()));
 
   return (
-    <section>
-      <header class="section-head">
-        <h2>{t("Library")}</h2>
-        <label class="search">
-          <Icon path={mdiMagnify} />
-          <input class="input" type="search" placeholder={t("Search")} value={filter()} onInput={(e) => setFilter(e.currentTarget.value)} />
-        </label>
-      </header>
-      <Show when={shown().length} fallback={<p class="empty">{t("No downloads yet.")}</p>}>
-        <ul class="files">
-          <For each={shown()}>
-            {(f) => (
-              <li
-                class="file"
-                classList={{ gone: !f.exists }}
-                tabindex={f.exists ? 0 : -1}
-                role="button"
-                aria-label={t("Play") + ": " + (f.title || f.name)}
-                onClick={() => f.exists && editing() !== f.id && setPlaying(f)}
-                onKeyDown={(e) => e.target === e.currentTarget && e.key === "Enter" && f.exists && setPlaying(f)}
-                onMouseDown={(e) => e.target === e.currentTarget && e.preventDefault()} // no focus ring from a click
-              >
-                <div class="cover">
-                  <Thumb srcs={[f.thumb, f.exists && `/api/files/${f.id}/thumb`]} fallback={AUDIO.test(f.name) ? mdiMusicNote : mdiFileVideoOutline} />
-                  <Show when={f.exists}>
-                    <span class="play"><Icon path={mdiPlay} /></span>
-                  </Show>
-                </div>
-                <div class="body">
-                  <Show when={editing() === f.id} fallback={<div class="title" title={f.name}>{f.title || f.name}</div>}>
-                    <input
-                      class="input"
-                      value={f.name}
-                      ref={(el) => setTimeout(() => el.select())}
-                      onClick={(e) => e.stopPropagation()}
-                      onBlur={(e) => rename(f, e.currentTarget.value.trim())}
-                      onKeyDown={(e) => {
-                        e.stopPropagation();
-                        if (e.key === "Enter") e.currentTarget.blur();
-                        else if (e.key === "Escape") setEditing(null);
-                      }}
-                    />
-                  </Show>
-                  <div class="meta">
-                    <span><Icon path={f.target === "device" ? mdiCellphone : mdiFolderOutline} /> {where(f)}</span>
-                    <span>{f.exists ? bytes(f.size) : t("Removed from cache")}</span>
-                    <span>{new Date(f.created * 1000).toLocaleDateString(lang(), { day: "numeric", month: "short" })}</span>
-                  </div>
-                </div>
-                <div class="actions">
-                  <Show when={f.exists}>
-                    <button class="btn ghost icon-only" title={t("Save to device")} onClick={own(() => saveToDevice(f.id))}><Icon path={mdiDownload} /></button>
-                    <button class="btn ghost icon-only" title={t("Rename")} onClick={own(() => setEditing(f.id))}><Icon path={mdiPencil} /></button>
-                  </Show>
-                  <button class="btn ghost icon-only danger" title={t("Delete")} onClick={own(() => remove(f))}><Icon path={mdiTrashCanOutline} /></button>
-                </div>
-              </li>
-            )}
-          </For>
-        </ul>
-      </Show>
+    <section class="library">
+      <aside class="filters">
+        <For each={filters()}>
+          {(g) => (
+            <div class="filter">
+              <h3>{g.title}</h3>
+              <For each={g.options}>
+                {([v, label]) => (
+                  <button classList={{ on: g.value() === v }} onClick={() => g.set(v)}>
+                    <span>{label}</span>
+                    <small>{count(g, v)}</small>
+                  </button>
+                )}
+              </For>
+            </div>
+          )}
+        </For>
+      </aside>
+
+      <div class="library-main">
+        <div class="lib-bar">
+          <Show
+            when={selecting()}
+            fallback={
+              <>
+                <label class="search">
+                  <Icon path={mdiMagnify} />
+                  <input class="input" type="search" placeholder={t("Search the library")} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
+                </label>
+                <button class="btn ghost" onClick={() => setSelecting(true)} title={t("Select")}>
+                  <Icon path={mdiCheckboxMultipleMarkedOutline} /> <span class="label">{t("Select")}</span>
+                </button>
+              </>
+            }
+          >
+            <button class="btn ghost icon-only" onClick={stopSelecting} title={t("Cancel")}>
+              <Icon path={mdiClose} />
+            </button>
+            <span class="picked">{t("{n} selected").replace("{n}", picked().size)}</span>
+            <button class="btn ghost small" onClick={() => setPicked(allPicked() ? new Set() : new Set(shown().map((f) => f.id)))}>
+              {allPicked() ? t("Select none") : t("Select all")}
+            </button>
+            <button class="btn danger-fill small" disabled={!picked().size} onClick={() => remove(shown().filter((f) => picked().has(f.id)))}>
+              <Icon path={mdiTrashCanOutline} /> {t("Delete")}
+            </button>
+          </Show>
+        </div>
+
+        <Show when={shown().length} fallback={<p class="empty">{files()?.length ? t("Nothing matches.") : t("No downloads yet.")}</p>}>
+          <ul class="items">
+            <For each={shown()}>
+              {(f) => (
+                <Row
+                  class={"file" + (f.exists ? "" : " gone")}
+                  thumbs={[f.thumb, f.exists && `/api/files/${f.id}/thumb`]}
+                  fallback={kindOf(f) === "audio" ? mdiMusicNote : mdiFileVideoOutline}
+                  tip={f.name}
+                  selecting={selecting()}
+                  selected={picked().has(f.id)}
+                  onSelect={() => toggle(f.id)}
+                  onOpen={f.exists && editing() !== f.id ? () => setPlaying(f) : undefined}
+                  title={
+                    <Show when={editing() === f.id} fallback={f.title || f.name}>
+                      <input
+                        class="input"
+                        value={f.name}
+                        ref={(el) => setTimeout(() => el.select())}
+                        onClick={(e) => e.stopPropagation()}
+                        onBlur={(e) => rename(f, e.currentTarget.value.trim())}
+                        onKeyDown={(e) => {
+                          e.stopPropagation();
+                          if (e.key === "Enter") e.currentTarget.blur();
+                          else if (e.key === "Escape") setEditing(null);
+                        }}
+                      />
+                    </Show>
+                  }
+                  meta={
+                    <>
+                      <span><Icon path={f.target === "device" ? mdiCellphone : mdiFolderOutline} /> {where(f)}</span>
+                      <span>{f.exists ? bytes(f.size) : t("Removed from cache")}</span>
+                      <span>{new Date(f.created * 1000).toLocaleDateString(lang(), { day: "numeric", month: "short" })}</span>
+                    </>
+                  }
+                  actions={
+                    <>
+                      <Show when={f.exists}>
+                        <button class="btn ghost icon-only" title={t("Save to device")} onClick={() => saveToDevice(f.id)}><Icon path={mdiDownload} /></button>
+                        <button class="btn ghost icon-only" title={t("Rename")} onClick={() => setEditing(f.id)}><Icon path={mdiPencil} /></button>
+                      </Show>
+                      <button class="btn ghost icon-only danger" title={t("Delete")} onClick={() => remove([f])}><Icon path={mdiTrashCanOutline} /></button>
+                    </>
+                  }
+                />
+              )}
+            </For>
+          </ul>
+        </Show>
+      </div>
     </section>
   );
 }
