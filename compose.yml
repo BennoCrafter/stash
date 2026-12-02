@@ -1,0 +1,13 @@
+services:
+  stash:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "8005:80"
+    volumes:
+      # settings, history, cookies and the device cache
+      - ./data:/app/data
+      # every folder under /mnt can become a destination in Settings; add your own:
+      - ./downloads:/mnt/downloads
+      # - /path/to/media/movies:/mnt/movies
+      # - /path/to/media/music:/mnt/music
