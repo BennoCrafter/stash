@@ -131,8 +131,7 @@ def add_job(body: dict):
 
 @app.post("/api/jobs/{job_id}/cancel")
 def cancel(job_id: int):
-    worker.cancelled.add(job_id)
-    store.x("UPDATE jobs SET status='cancelled' WHERE id=? AND status='queued'", job_id)
+    worker.cancel(job_id)
     broadcast(job_id)
     return {"ok": True}
 
@@ -251,6 +250,7 @@ def public_settings():
     s["cookies"] = store.COOKIES.exists()
     s["version"] = yt_dlp.version.__version__
     s["root"] = str(store.ROOT)
+    s["fields"] = store.FIELDS
     return s
 
 
@@ -261,7 +261,7 @@ def settings():
 
 @app.put("/api/settings")
 def save(body: dict):
-    patch = {k: v for k, v in body.items() if k in store.DEFAULTS and k != "password"}
+    patch = {k: store.clean(k, v) for k, v in body.items() if k in store.DEFAULTS and k != "password"}
     for t in patch.get("targets", []):
         path = store.inside_root(t["path"])
         if not path:

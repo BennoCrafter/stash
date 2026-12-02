@@ -2,6 +2,7 @@ services:
   stash:
     build: .
     restart: unless-stopped
+    init: true # reaps ffmpeg processes left over from cancelled downloads
     ports:
       - "8005:80"
     volumes:

@@ -1,17 +1,19 @@
-"""Download workers: turn a job into yt-dlp CLI-style args and run them through the library."""
+"""Download workers: turn a job into yt-dlp command line args and run each in its own process (dl.py)."""
 
 import json
 import os
 import shlex
+import signal
+import subprocess
+import sys
 import threading
-import time
-
-import yt_dlp
 
 import store
 
 MAX_WORKERS = 8
+DL = os.path.join(os.path.dirname(__file__), "dl.py")
 cancelled = set()
+procs = {}  # job id -> running download process
 notify = lambda job_id: None  # app.py swaps in the SSE broadcaster
 _claim = threading.Lock()
 _wake = threading.Event()
@@ -32,6 +34,7 @@ def build_args(o, s, dest):
     kind = o.get("kind", "video")
     if kind == "audio":
         a += ["-f", "ba/b", "-x", "--audio-format", o.get("audio_format", "mp3"), "--embed-thumbnail"]
+        a += ["--audio-quality", o.get("audio_quality") or "0"]
     elif kind == "format":
         a += ["-f", o["format_id"]]
     else:
@@ -52,27 +55,6 @@ def build_args(o, s, dest):
     return a + shlex.split(s["extra_args"])
 
 
-def overall(d):
-    """One 0..1 progress for the whole job: video and audio streams weighted by size, playlist items in turn."""
-    info = d.get("info_dict", {})
-    total = d.get("total_bytes") or d.get("total_bytes_estimate")
-    frac = 1.0 if d["status"] == "finished" else min(d.get("downloaded_bytes", 0) / total, 1) if total else 0
-    parts = info.get("requested_formats") or []
-    ids = [f.get("format_id") for f in parts]
-    if info.get("format_id") in ids:
-        sizes = [f.get("filesize") or f.get("filesize_approx") or 0 for f in parts]
-        if not all(sizes):
-            sizes = [1] * len(parts)
-        i = ids.index(info["format_id"])
-        frac = (sum(sizes[:i]) + frac * sizes[i]) / sum(sizes)
-    n = info.get("n_entries") or info.get("playlist_count")
-    if n and info.get("playlist_index"):
-        # playlist_index is the position in the whole list; with --playlist-items use the autonumber instead
-        k = info.get("playlist_autonumber") or info["playlist_index"]
-        frac = (min(k, n) - 1 + frac) / n
-    return frac
-
-
 def target_dir(o, s):
     if o.get("target") == "device":
         return str(store.CACHE)
@@ -86,61 +68,73 @@ def target_dir(o, s):
 
 def run(job):
     jid, o, s = job["id"], json.loads(job["opts"]), store.get_settings()
-    last = [0.0]
-
-    def progress(d):
-        if jid in cancelled:
-            raise yt_dlp.utils.DownloadCancelled()
-        # throttled, but a part's last tick always gets through so the bar ends where it should
-        if d["status"] == "downloading" and time.time() - last[0] < 0.4:
-            return
-        last[0] = time.time()
-        info = d.get("info_dict", {})
-        n = info.get("n_entries") or info.get("playlist_count")
-        store.x(
-            "UPDATE jobs SET progress=?, speed=?, eta=?, item=? WHERE id=?",
-            overall(d),
-            d.get("speed"),
-            d.get("eta"),
-            f"{info.get('playlist_autonumber') or info.get('playlist_index')}/{n}" if n else None,
-            jid,
-        )
-        notify(jid)
-
-    def finished(d):
-        # MoveFiles is the last postprocessor: the file is at its final path now.
-        if d["status"] == "started" and d["postprocessor"] == "Merger":
-            store.x("UPDATE jobs SET speed=NULL, eta=NULL WHERE id=?", jid)  # the UI then shows "processing"
-            notify(jid)
-        if d["status"] == "finished" and d["postprocessor"] == "MoveFiles":
-            info = d["info_dict"]
-            path = info["filepath"]
+    error = None
+    try:
+        args = build_args(o, s, target_dir(o, s))
+    except ValueError as e:
+        return finish(job, o, "error", str(e))
+    # own session: a cancel kills the whole group, ffmpeg included
+    proc = subprocess.Popen([sys.executable, DL, job["url"], json.dumps(args)], stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT, text=True, start_new_session=True)
+    procs[jid] = proc
+    if jid in cancelled:  # cancelled between claim and start
+        kill(proc)
+    for line in proc.stdout:
+        try:
+            e = json.loads(line)
+        except ValueError:  # a crash's traceback, not one of dl.py's events
+            error = line.strip() or error
+            continue
+        if e["type"] == "progress":
+            store.x("UPDATE jobs SET progress=?, speed=?, eta=?, item=? WHERE id=?", e["progress"], e["speed"], e["eta"], e["item"], jid)
+        elif e["type"] == "processing":
+            store.x("UPDATE jobs SET progress=1, speed=NULL, eta=NULL WHERE id=?", jid)  # the UI then shows "processing"
+        elif e["type"] == "file":
             # jobs queued without a lookup (share sheet) learn their title here
-            store.x("UPDATE jobs SET title=COALESCE(title, ?), thumb=COALESCE(thumb, ?) WHERE id=?",
-                    info.get("playlist_title") or info.get("title"), info.get("thumbnail"), jid)
+            store.x("UPDATE jobs SET title=COALESCE(title, ?), thumb=COALESCE(thumb, ?) WHERE id=?", e["job_title"], e["thumb"], jid)
+            path = e["path"]
             store.x(
                 "INSERT INTO files (job_id, path, title, thumb, target, size, created) VALUES (?,?,?,?,?,?,?)",
-                jid, path, info.get("title"), info.get("thumbnail"), o.get("target"),
-                os.path.getsize(path) if os.path.exists(path) else 0, store.now(),
+                jid, path, e["title"], e["thumb"], o.get("target"), os.path.getsize(path) if os.path.exists(path) else 0, store.now(),
             )
+        elif e["type"] == "error":
+            error = e["message"]
+        notify(jid)
+    proc.wait()
+    procs.pop(jid, None)
+    if jid in cancelled:
+        finish(job, o, "cancelled", None)
+    elif proc.returncode:
+        finish(job, o, "error", error or f"yt-dlp stopped (exit {proc.returncode})")
+    else:
+        finish(job, o, "done", None)
 
-    try:
-        opts = yt_dlp.parse_options(build_args(o, s, target_dir(o, s))).ydl_opts
-        opts.update(progress_hooks=[progress], postprocessor_hooks=[finished], quiet=True, noprogress=True)
-        with yt_dlp.YoutubeDL(opts) as ydl:
-            if ydl.download([job["url"]]):
-                raise RuntimeError("some items failed")
-        status, error = "done", None
-    except yt_dlp.utils.DownloadCancelled:
-        status, error = "cancelled", None
-    except Exception as e:  # yt-dlp raises many types; all end the job with its message
-        status, error = "error", str(e).removeprefix("ERROR: ")
-    store.x("UPDATE jobs SET status=?, error=?, progress=? WHERE id=?",
-            status, error, 1 if status == "done" else job["progress"], jid)
+
+def finish(job, o, status, error):
+    jid = job["id"]
+    store.x("UPDATE jobs SET status=?, error=?, progress=CASE WHEN ?='done' THEN 1 ELSE progress END, speed=NULL, eta=NULL WHERE id=?",
+            status, error, status, jid)
     cancelled.discard(jid)
     if o.get("target") == "device":
         store.evict_cache()
     notify(jid)
+
+
+def kill(proc):
+    try:
+        os.killpg(proc.pid, signal.SIGKILL)  # ffmpeg would otherwise take its time finishing up
+    except ProcessLookupError:
+        pass  # already gone
+
+
+def cancel(jid):
+    """Queued: drop it. Running: kill its process; run() then marks it cancelled."""
+    store.x("UPDATE jobs SET status='cancelled' WHERE id=? AND status='queued'", jid)
+    if jid in procs:
+        cancelled.add(jid)
+        kill(procs[jid])
+    elif store.q("SELECT status FROM jobs WHERE id=?", jid) == [{"status": "running"}]:
+        cancelled.add(jid)  # claimed but not started yet
 
 
 def claim():
