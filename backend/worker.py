@@ -69,7 +69,7 @@ def target_dir(o, s):
 
 def run(job):
     jid, o, s = job["id"], json.loads(job["opts"]), store.get_settings()
-    error = None
+    error, log = None, []
     try:
         args = build_args(o, s, target_dir(o, s))
     except ValueError as e:
@@ -84,8 +84,11 @@ def run(job):
         try:
             e = json.loads(line)
         except ValueError:  # a crash's traceback, not one of dl.py's events
+            log.append(line.rstrip())
             error = line.strip() or error
             continue
+        if e["type"] in ("log", "error"):
+            log.append(e["message"])
         if e["type"] == "progress":
             store.x("UPDATE jobs SET progress=?, speed=?, eta=?, item=? WHERE id=?", e["progress"], e["speed"], e["eta"], e["item"], jid)
         elif e["type"] == "processing":
@@ -100,9 +103,12 @@ def run(job):
             )
         elif e["type"] == "error":
             error = e["message"]
-        notify(jid)
+        if e["type"] != "log":
+            notify(jid)
     proc.wait()
     procs.pop(jid, None)
+    # kept for the "details" view in the UI
+    store.x("UPDATE jobs SET log=? WHERE id=?", "\n".join(["$ yt-dlp " + " ".join(args) + " " + job["url"], *log[-300:]]), jid)
     if jid in cancelled:
         finish(job, o, "cancelled", None)
     elif proc.returncode:

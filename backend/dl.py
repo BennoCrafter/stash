@@ -36,12 +36,15 @@ def overall(d):
 
 
 class Log:
-    """yt-dlp talks through this instead of the terminal; only errors matter to the job."""
+    """yt-dlp talks through this instead of the terminal; warnings and errors go to the job's log."""
 
     def debug(self, msg):
         pass
 
-    info = warning = debug
+    info = debug
+
+    def warning(self, msg):
+        emit(type="log", message=msg)
 
     def error(self, msg):
         emit(type="error", message=msg.removeprefix("ERROR: "))

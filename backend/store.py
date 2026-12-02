@@ -150,3 +150,8 @@ def evict_cache():
 
 def now():
     return time.time()
+
+
+# columns added after the first release
+if "log" not in [r["name"] for r in q("PRAGMA table_info(jobs)")]:
+    x("ALTER TABLE jobs ADD COLUMN log TEXT")

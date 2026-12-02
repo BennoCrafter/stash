@@ -7,7 +7,9 @@ import os
 import subprocess
 import sys
 import threading
+import re
 import time
+import urllib.request
 from pathlib import Path
 
 import uvicorn
@@ -70,6 +72,21 @@ async def login(body: dict):
 
 
 # ---------- metadata ----------
+def page_thumb(url):
+    """The page's own preview image (og:image), for sites where yt-dlp finds no thumbnail."""
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=6) as r:
+            html = r.read(400_000).decode("utf-8", "replace")
+    except Exception:
+        return None
+    for prop in ("og:image", "twitter:image"):
+        for tag in re.findall(r"<meta[^>]+>", html):
+            if prop in tag and (m := re.search(r'content=["\']([^"\']+)', tag)):
+                return m.group(1).replace("&amp;", "&")
+    return None
+
+
 @app.get("/api/info")
 def info(url: str):
     opts = {"quiet": True, "extract_flat": "in_playlist", "skip_download": True}
@@ -99,7 +116,7 @@ def info(url: str):
         "title": i.get("title"),
         "uploader": i.get("uploader") or i.get("channel"),
         "duration": i.get("duration"),
-        "thumb": i.get("thumbnail") or (thumbs[-1]["url"] if thumbs else None),
+        "thumb": i.get("thumbnail") or (thumbs[-1]["url"] if thumbs else None) or page_thumb(url),
         "playlist": i.get("_type") == "playlist",
         "count": i.get("playlist_count") or len(i.get("entries") or []),
         "formats": formats,
@@ -126,6 +143,14 @@ def add_job(body: dict):
     )
     worker.wake()
     broadcast(job_id)
+    if not body.get("thumb"):  # queued without a lookup (share sheet): fetch a preview on the side
+
+        def fill():
+            if thumb := page_thumb(url):
+                store.x("UPDATE jobs SET thumb=COALESCE(thumb, ?) WHERE id=?", thumb, job_id)
+                broadcast(job_id)
+
+        threading.Thread(target=fill, daemon=True).start()
     return store.get_job(job_id)
 
 
