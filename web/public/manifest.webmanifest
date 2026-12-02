@@ -4,8 +4,8 @@
   "description": "Grab video and audio with yt-dlp",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#171412",
-  "theme_color": "#171412",
+  "background_color": "#1b2e27",
+  "theme_color": "#1b2e27",
   "icons": [
     {
       "src": "/icon.png",
