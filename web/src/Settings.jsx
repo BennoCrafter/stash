@@ -1,18 +1,46 @@
-import { createSignal, createEffect, on, For, Show } from "solid-js";
+import { createSignal, createEffect, on, For, Show, Switch, Match } from "solid-js";
 import { createStore, reconcile, unwrap } from "solid-js/store";
 import { mdiPlus, mdiTrashCanOutline, mdiFolderOutline, mdiFolderPlusOutline, mdiArrowUp, mdiUpload, mdiUpdate, mdiCheck, mdiClose, mdiStar } from "@mdi/js";
 import { api, say } from "./api";
 import { settings, setSettings } from "./state";
 import { t, lang, switchLang } from "./i18n";
-import { Icon, Seg, Modal, ask } from "./ui";
-import { FormatPicks } from "./Grab";
+import { Icon, Seg, Modal, Dropdown, Toggle, ask } from "./ui";
+import { FormatPicker } from "./Grab";
 
-const EDITABLE = ["targets", "default_target", "preset", "template", "sub_langs", "concurrency", "rate_limit", "extra_args", "cache_gb"];
+// [English, German] from the server's field list
+const L = (x) => (Array.isArray(x) ? x[lang() === "de" ? 1 : 0] : x);
+
+/** One plain setting, drawn from its entry in the server's FIELDS list (store.py). */
+function Field(p) {
+  const f = p.f;
+  const set = (v) => p.set(f.key, v);
+  return (
+    <div class={"field" + (f.wide ? " wide" : "")}>
+      <label for={"f-" + f.key}>{L(f.label)}</label>
+      <Switch fallback={<input id={"f-" + f.key} class={"input" + (f.mono ? " mono" : "")} value={p.value ?? ""} placeholder={L(f.placeholder) || ""} onInput={(e) => set(e.currentTarget.value)} />}>
+        <Match when={f.type === "number"}>
+          <input id={"f-" + f.key} class="input" type="number" min={f.min} max={f.max} value={p.value} onInput={(e) => set(e.currentTarget.value)} />
+        </Match>
+        <Match when={f.type === "select"}>
+          <Dropdown value={p.value} onChange={set} options={f.options.map(([v, l]) => [v, L(l)])} />
+        </Match>
+        <Match when={f.type === "toggle"}>
+          <Toggle checked={p.value} onChange={set} />
+        </Match>
+      </Switch>
+      <Show when={f.hint}>
+        <small class="field-hint">{L(f.hint)}</small>
+      </Show>
+    </div>
+  );
+}
+
+const Fields = (p) => <For each={settings.fields.filter((f) => f.section === p.section)}>{(f) => <Field f={f} value={p.s[f.key]} set={p.set} />}</For>;
 
 export default function Settings() {
   // edit a copy and save it shortly after each change; the shared settings follow on success
-  const [s, setS] = createStore(structuredClone(Object.fromEntries(EDITABLE.map((k) => [k, unwrap(settings)[k]]))));
-  const [saved, setSaved] = createSignal(false);
+  const keys = ["targets", "default_target", "preset", ...settings.fields.map((f) => f.key)];
+  const [s, setS] = createStore(structuredClone(Object.fromEntries(keys.map((k) => [k, unwrap(settings)[k]]))));
   const [password, setPassword] = createSignal("");
   const [updating, setUpdating] = createSignal(false);
   const [picker, setPicker] = createSignal(null); // index of the destination being picked, -1 for a new one
@@ -22,7 +50,6 @@ export default function Settings() {
     on(
       () => JSON.stringify(s), // reads every field, so any edit triggers this
       (snapshot) => {
-        setSaved(false);
         clearTimeout(timer);
         timer = setTimeout(() => save(JSON.parse(snapshot)), 600);
       },
@@ -31,11 +58,9 @@ export default function Settings() {
   );
 
   async function save(body) {
-    body.concurrency = Math.min(Math.max(+body.concurrency || 1, 1), 8);
-    body.cache_gb = Math.max(+body.cache_gb || 0, 0);
     try {
       setSettings(reconcile(await api("/settings", { method: "PUT", body })));
-      setSaved(true);
+      say(t("Saved"));
     } catch (e) {
       say(e.message, true);
     }
@@ -90,35 +115,19 @@ export default function Settings() {
 
   return (
     <div class="settings">
-      <header class="section-head">
-        <h2>{t("Settings")}</h2>
-        <span class="autosave" classList={{ on: saved() }}>
-          <Icon path={mdiCheck} /> {t("Saved")}
-        </span>
-      </header>
 
       <section class="card">
         <h2>{t("General")}</h2>
         <div class="grid">
-          <div class="field">
+          <div class="field wide">
             {t("Language")}
             <Seg value={lang()} onChange={switchLang} options={[["en", "English"], ["de", "Deutsch"]]} />
           </div>
           <div class="field wide">
             {t("Default download")}
-            <div class="row">
-              <Seg value={s.preset.kind} onChange={(v) => setS("preset", "kind", v)} options={[["video", t("Video")], ["audio", t("Audio")]]} />
-              <FormatPicks o={s.preset} set={(k, v) => setS("preset", k, v)} />
-            </div>
+            <FormatPicker o={s.preset} set={(k, v) => setS("preset", k, v)} />
           </div>
-          <label class="field wide">
-            {t("Filename template")}
-            <input class="input mono" value={s.template} onInput={(e) => setS("template", e.currentTarget.value)} />
-          </label>
-          <label class="field">
-            {t("Subtitle languages")}
-            <input class="input" value={s.sub_langs} onInput={(e) => setS("sub_langs", e.currentTarget.value)} />
-          </label>
+          <Fields section="general" s={s} set={setS} />
         </div>
       </section>
 
@@ -164,20 +173,8 @@ export default function Settings() {
       <section class="card">
         <h2>{t("Limits")}</h2>
         <div class="grid">
-          <label class="field">
-            {t("Downloads at once")}
-            <input class="input" type="number" min="1" max="8" value={s.concurrency} onInput={(e) => setS("concurrency", e.currentTarget.value)} />
-          </label>
-          <label class="field">
-            {t("Rate limit")}
-            <input class="input" placeholder={t("e.g. 5M, empty = none")} value={s.rate_limit} onInput={(e) => setS("rate_limit", e.currentTarget.value)} />
-          </label>
-          <label class="field">
-            {t("Device cache (GB)")}
-            <input class="input" type="number" min="0" step="1" value={s.cache_gb} onInput={(e) => setS("cache_gb", e.currentTarget.value)} />
-          </label>
+          <Fields section="limits" s={s} set={setS} />
         </div>
-        <p class="hint">{t("Files sent to a device stay here for history; the oldest go first.")}</p>
       </section>
 
       <section class="card">
@@ -200,10 +197,7 @@ export default function Settings() {
       <section class="card">
         <h2>{t("Advanced")}</h2>
         <div class="grid">
-          <label class="field wide">
-            {t("Extra yt-dlp arguments")}
-            <input class="input mono" placeholder="--sponsorblock-remove sponsor" value={s.extra_args} onInput={(e) => setS("extra_args", e.currentTarget.value)} />
-          </label>
+          <Fields section="advanced" s={s} set={setS} />
           <div class="field">
             {t("Password")}
             <form class="row nowrap" onSubmit={(e) => (e.preventDefault(), password() && setPw(password()))}>
