@@ -1,0 +1,311 @@
+"""Stash: HTTP API, live job events (SSE) and the built web app."""
+
+import asyncio
+import hmac
+import json
+import os
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import uvicorn
+import yt_dlp
+from fastapi import FastAPI, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+
+import store
+import worker
+
+WEB = Path(__file__).parent.parent / "web" / "dist"
+app = FastAPI()
+clients = set()
+loop = None
+
+
+def broadcast(job_id):
+    job = store.get_job(job_id)
+    for client in list(clients):
+        loop.call_soon_threadsafe(client.put_nowait, job)
+
+
+@app.on_event("startup")
+async def startup():
+    global loop
+    loop = asyncio.get_running_loop()
+    worker.notify = broadcast
+    worker.start()
+
+
+# ---------- auth: one optional password, a cookie holding an HMAC of its hash ----------
+_secret_file = store.DATA / "secret"
+if not _secret_file.exists():
+    _secret_file.write_bytes(os.urandom(32))
+SECRET = _secret_file.read_bytes()
+
+
+def token(pw_hash):
+    return hmac.new(SECRET, pw_hash.encode(), "sha256").hexdigest()
+
+
+@app.middleware("http")
+async def auth(request: Request, call_next):
+    pw = store.get_settings()["password"]
+    if pw and request.url.path.startswith("/api/") and request.url.path != "/api/login":
+        if not hmac.compare_digest(request.cookies.get("stash", ""), token(pw)):
+            return JSONResponse({"detail": "login"}, 401)
+    return await call_next(request)
+
+
+@app.post("/api/login")
+async def login(body: dict):
+    pw = store.get_settings()["password"]
+    if pw and not hmac.compare_digest(store.hash_password(body.get("password", "")), pw):
+        raise HTTPException(403, "wrong password")
+    r = JSONResponse({"ok": True})
+    r.set_cookie("stash", token(pw), max_age=60 * 60 * 24 * 365, httponly=True, samesite="lax")
+    return r
+
+
+# ---------- metadata ----------
+@app.get("/api/info")
+def info(url: str):
+    opts = {"quiet": True, "extract_flat": "in_playlist", "skip_download": True}
+    if store.COOKIES.exists():
+        opts["cookiefile"] = str(store.COOKIES)
+    try:
+        with yt_dlp.YoutubeDL(opts) as ydl:
+            i = ydl.extract_info(url, download=False)
+    except Exception as e:
+        raise HTTPException(400, str(e).removeprefix("ERROR: "))
+    formats = [
+        {
+            "id": f["format_id"],
+            "ext": f.get("ext"),
+            "res": f.get("resolution") or ("audio only" if f.get("vcodec") == "none" else ""),
+            "note": f.get("format_note") or "",
+            "size": f.get("filesize") or f.get("filesize_approx"),
+            "vcodec": f.get("vcodec"),
+            "acodec": f.get("acodec"),
+            "fps": f.get("fps"),
+        }
+        for f in i.get("formats") or []
+        if f.get("format_id") and f.get("protocol") != "mhtml"  # storyboards
+    ]
+    thumbs = i.get("thumbnails") or []
+    return {
+        "title": i.get("title"),
+        "uploader": i.get("uploader") or i.get("channel"),
+        "duration": i.get("duration"),
+        "thumb": i.get("thumbnail") or (thumbs[-1]["url"] if thumbs else None),
+        "playlist": i.get("_type") == "playlist",
+        "count": i.get("playlist_count") or len(i.get("entries") or []),
+        "formats": formats,
+        "subs": sorted(i.get("subtitles") or {}),
+    }
+
+
+# ---------- jobs ----------
+@app.get("/api/jobs")
+def jobs():
+    return [store.job_dict(j) for j in store.q("SELECT * FROM jobs ORDER BY id DESC LIMIT 200")]
+
+
+@app.post("/api/jobs")
+def add_job(body: dict):
+    url = (body.get("url") or "").strip()
+    if not url.startswith(("http://", "https://")):
+        raise HTTPException(400, "not a link")
+    opts = body.get("opts") or {}
+    opts.setdefault("target", store.get_settings()["default_target"])
+    job_id = store.x(
+        "INSERT INTO jobs (url, opts, status, title, thumb, created) VALUES (?,?,?,?,?,?)",
+        url, json.dumps(opts), "queued", body.get("title"), body.get("thumb"), store.now(),
+    )
+    worker.wake()
+    broadcast(job_id)
+    return store.get_job(job_id)
+
+
+@app.post("/api/jobs/{job_id}/cancel")
+def cancel(job_id: int):
+    worker.cancelled.add(job_id)
+    store.x("UPDATE jobs SET status='cancelled' WHERE id=? AND status='queued'", job_id)
+    broadcast(job_id)
+    return {"ok": True}
+
+
+@app.post("/api/jobs/{job_id}/retry")
+def retry(job_id: int):
+    store.x("UPDATE jobs SET status='queued', progress=0, error=NULL WHERE id=?", job_id)
+    worker.wake()
+    broadcast(job_id)
+    return {"ok": True}
+
+
+@app.delete("/api/jobs/{job_id}")
+def remove_job(job_id: int):
+    store.x("DELETE FROM jobs WHERE id=? AND status NOT IN ('running','queued')", job_id)
+    return {"ok": True}
+
+
+@app.delete("/api/jobs")
+def clear_jobs():
+    store.x("DELETE FROM jobs WHERE status NOT IN ('running','queued')")
+    return {"ok": True}
+
+
+@app.get("/api/events")
+async def events(request: Request):
+    queue = asyncio.Queue()
+    clients.add(queue)
+
+    async def stream():
+        try:
+            while not await request.is_disconnected():
+                try:
+                    job = await asyncio.wait_for(queue.get(), 15)
+                    yield f"data: {json.dumps(job)}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": ping\n\n"  # keeps proxies from closing an idle stream
+        finally:
+            clients.discard(queue)
+
+    return StreamingResponse(stream(), media_type="text/event-stream")
+
+
+# ---------- files ----------
+def get_file(file_id):
+    rows = store.q("SELECT * FROM files WHERE id=?", file_id)
+    if not rows:
+        raise HTTPException(404)
+    return store.file_dict(rows[0])
+
+
+@app.get("/api/files")
+def files():
+    return [store.file_dict(f) for f in store.q("SELECT * FROM files ORDER BY id DESC LIMIT 500")]
+
+
+@app.get("/api/files/{file_id}/raw")
+def raw(file_id: int, download: bool = False):
+    f = get_file(file_id)
+    if not f["exists"]:
+        raise HTTPException(410, "file is gone")
+    return FileResponse(f["path"], filename=f["name"], content_disposition_type="attachment" if download else "inline")
+
+
+@app.patch("/api/files/{file_id}")
+def rename(file_id: int, body: dict):
+    f = get_file(file_id)
+    name = (body.get("name") or "").strip()
+    if not name or "/" in name or name in (".", ".."):
+        raise HTTPException(400, "bad name")
+    new = os.path.join(os.path.dirname(f["path"]), name)
+    if os.path.exists(new):
+        raise HTTPException(409, "a file with that name exists")
+    os.rename(f["path"], new)
+    store.x("UPDATE files SET path=? WHERE id=?", new, file_id)
+    return get_file(file_id)
+
+
+@app.delete("/api/files/{file_id}")
+def delete_file(file_id: int):
+    f = get_file(file_id)
+    if f["exists"]:
+        os.remove(f["path"])
+    store.x("DELETE FROM files WHERE id=?", file_id)
+    return {"ok": True}
+
+
+# ---------- settings ----------
+def public_settings():
+    s = store.get_settings()
+    s["password"] = bool(s["password"])
+    s["cookies"] = store.COOKIES.exists()
+    s["version"] = yt_dlp.version.__version__
+    s["root"] = str(store.ROOT)
+    return s
+
+
+@app.get("/api/settings")
+def settings():
+    return public_settings()
+
+
+@app.put("/api/settings")
+def save(body: dict):
+    patch = {k: v for k, v in body.items() if k in store.DEFAULTS and k != "password"}
+    for t in patch.get("targets", []):
+        path = store.inside_root(t["path"])
+        if not path:
+            raise HTTPException(400, f"{t['path']} is not inside {store.ROOT}")
+        t["path"] = str(path)
+    if "new_password" in body:
+        patch["password"] = store.hash_password(body["new_password"])
+    store.save_settings(patch)
+    worker.wake()  # concurrency may have gone up
+    r = JSONResponse(public_settings())
+    if "password" in patch:  # keep the person who set it logged in
+        r.set_cookie("stash", token(patch["password"]), max_age=60 * 60 * 24 * 365, httponly=True, samesite="lax")
+    return r
+
+
+@app.get("/api/browse")
+def browse(path: str = ""):
+    p = store.inside_root(path or store.ROOT)
+    if not p or not p.is_dir():
+        raise HTTPException(400, "not a folder inside the mounted root")
+    dirs = sorted(d.name for d in p.iterdir() if d.is_dir() and not d.name.startswith("."))
+    return {"path": str(p), "parent": str(p.parent) if p != store.ROOT else None, "dirs": dirs}
+
+
+@app.post("/api/mkdir")
+def mkdir(body: dict):
+    p = store.inside_root(os.path.join(body.get("path", ""), body.get("name", "")))
+    if not p or not body.get("name") or "/" in body["name"]:
+        raise HTTPException(400, "bad folder name")
+    p.mkdir(exist_ok=True)
+    return {"path": str(p)}
+
+
+@app.post("/api/cookies")
+async def cookies(file: UploadFile):
+    store.COOKIES.write_bytes(await file.read())
+    return public_settings()
+
+
+@app.delete("/api/cookies")
+def delete_cookies():
+    store.COOKIES.unlink(missing_ok=True)
+    return public_settings()
+
+
+@app.post("/api/update")
+def update():
+    r = subprocess.run([sys.executable, "-m", "pip", "install", "-U", "--no-cache-dir", "yt-dlp"], capture_output=True, text=True)
+    if r.returncode:
+        raise HTTPException(500, r.stderr[-500:])
+
+    def restart():  # the new yt-dlp only loads in a fresh process
+        time.sleep(1)
+        os.execv(sys.executable, [sys.executable] + sys.argv)
+
+    threading.Thread(target=restart, daemon=True).start()
+    return {"ok": True, "log": r.stdout.strip().splitlines()[-1]}
+
+
+# ---------- web app ----------
+if WEB.exists():
+    app.mount("/assets", StaticFiles(directory=WEB / "assets"), name="assets")
+
+    @app.get("/{path:path}")
+    def spa(path: str):
+        f = (WEB / path).resolve()
+        return FileResponse(f if f.is_file() and WEB in f.parents else WEB / "index.html")
+
+
+if __name__ == "__main__":
+    uvicorn.run(app, host="0.0.0.0", port=int(os.environ.get("PORT", 8005)))
