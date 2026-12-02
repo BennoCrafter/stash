@@ -40,7 +40,7 @@ const Fields = (p) => <For each={settings.fields.filter((f) => f.section === p.s
 
 export default function Settings() {
   // edit a copy and save it shortly after each change; the shared settings follow on success
-  const keys = ["targets", "default_target", "preset", "background", ...settings.fields.map((f) => f.key)];
+  const keys = ["targets", "default_target", "preset", "background", "layout", ...settings.fields.map((f) => f.key)];
   const [s, setS] = createStore(structuredClone(Object.fromEntries(keys.map((k) => [k, unwrap(settings)[k]]))));
   const [password, setPassword] = createSignal("");
   const [updating, setUpdating] = createSignal(false);
@@ -127,6 +127,25 @@ export default function Settings() {
           <div class="field wide">
             {t("Language")}
             <Seg value={lang()} onChange={switchLang} options={[["en", "English"], ["de", "Deutsch"]]} />
+          </div>
+          <div class="field wide">
+            {t("Start page")}
+            <div class="layouts">
+              <For each={[["fixed", t("Form fixed")], ["scroll", t("Scrolls")], ["split", t("Side by side")]]}>
+                {([v, label]) => (
+                  <button type="button" class="layout-tile" classList={{ on: s.layout === v }} onClick={() => setS("layout", v)}>
+                    {/* a tiny drawing of the page: form block and queue rows */}
+                    <span class={"mini " + v}>
+                      <i class="f" />
+                      <i class="q" />
+                      <i class="q" />
+                      <i class="q" />
+                    </span>
+                    {label}
+                  </button>
+                )}
+              </For>
+            </div>
           </div>
           <div class="field wide">
             {t("Default download")}

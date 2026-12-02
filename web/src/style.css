@@ -757,6 +757,9 @@ main {
 .job.error .status {
   color: var(--error);
 }
+.job.gone .status {
+  color: var(--faint);
+}
 .job.running .status {
   color: var(--accent);
 }
@@ -889,6 +892,24 @@ main {
   -webkit-backdrop-filter: blur(14px);
   backdrop-filter: blur(14px);
   border: 1px solid var(--line);
+}
+.usage {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  padding: 0 8px 12px;
+  border-bottom: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.usage b {
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: 800;
+}
+.usage small {
+  margin-left: auto;
+  color: var(--faint);
 }
 .filter h3 {
   margin: 0 0 4px 8px;
@@ -1486,6 +1507,72 @@ main {
   font-size: 0.8rem;
   font-weight: 700;
 }
+/* ---------- Start page layout tiles ---------- */
+.layouts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.layout-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-weight: 650;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.layout-tile.on {
+  color: var(--text);
+}
+.mini {
+  display: grid;
+  gap: 4px;
+  width: 120px;
+  height: 76px;
+  padding: 7px;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.22);
+  box-shadow: inset 0 0 0 1px var(--line);
+  transition:
+    box-shadow 0.2s,
+    transform 0.2s var(--ease);
+}
+.layout-tile:hover .mini {
+  transform: translateY(-2px);
+}
+.layout-tile.on .mini {
+  box-shadow: 0 0 0 2px var(--text);
+}
+.mini i {
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.16);
+}
+.mini .f {
+  background: rgba(79, 180, 135, 0.7);
+}
+.mini.fixed,
+.mini.scroll {
+  grid-template-rows: 26px repeat(3, 1fr);
+}
+.mini.scroll {
+  /* rows run past the bottom edge: the page scrolls */
+  height: 76px;
+  overflow: hidden;
+  grid-template-rows: 22px repeat(3, 14px);
+  align-content: start;
+}
+.mini.split {
+  grid-template-columns: 34px 1fr;
+  grid-template-rows: repeat(3, 1fr);
+}
+.mini.split .f {
+  grid-row: 1 / -1;
+}
+
 /* ---------- Background editor ---------- */
 .bgs h3 {
   margin: 4px 0 8px;
@@ -1750,25 +1837,27 @@ main {
   user-select: text;
 }
 
-/* ---------- Download page: the form stays, the queue scrolls on its own (wide, tall enough screens) ---------- */
+/* ---------- Download page layouts (Settings → Start page): data-layout on .view ----------
+   fixed: the form stays, the queue scrolls on its own; scroll: the whole page scrolls;
+   split: form left, big queue right (below 900px it falls back to fixed). Phones and short screens: page scrolls. */
 @media (min-width: 641px) and (min-height: 600px) {
-  main:has(.view[data-tab="grab"]) {
+  main:has(.view[data-tab="grab"]:not([data-layout="scroll"])) {
     margin-bottom: 16px;
   }
-  .view[data-tab="grab"] {
+  .view[data-tab="grab"]:not([data-layout="scroll"]) {
     height: calc(100dvh - 74px - 28px - 16px); /* screen minus header, top gap and bottom gap */
     gap: 20px;
   }
-  .view[data-tab="grab"] .grab {
+  .view[data-tab="grab"]:not([data-layout="scroll"]) .grab {
     flex: none;
   }
-  .queue {
+  .view[data-tab="grab"]:not([data-layout="scroll"]) .queue {
     flex: 1;
     min-height: 180px; /* a tall form (custom formats, clip) still leaves a usable list */
     display: flex;
     flex-direction: column;
   }
-  .queue .items {
+  .view[data-tab="grab"]:not([data-layout="scroll"]) .queue .items {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
@@ -1779,6 +1868,29 @@ main {
     mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent);
     scrollbar-width: thin;
     scrollbar-color: rgba(255, 255, 255, 0.2) transparent;
+  }
+}
+@media (min-width: 900px) and (min-height: 600px) {
+  /* side by side: wider page, form column fixed, the queue column scrolls */
+  body:has(.view[data-tab="grab"][data-layout="split"]) :is(.top, main) {
+    width: min(1240px, calc(100% - 32px));
+  }
+  .view[data-tab="grab"][data-layout="split"] {
+    display: grid;
+    grid-template-columns: 380px minmax(0, 1fr);
+    align-items: start;
+    gap: 24px;
+  }
+  .view[data-tab="grab"][data-layout="split"] .grab {
+    max-height: 100%;
+    overflow-y: auto;
+    scrollbar-width: none;
+  }
+  .view[data-tab="grab"][data-layout="split"] .grab:has(.dropdown.open) {
+    overflow: visible; /* an open dropdown may hang out of the card */
+  }
+  .view[data-tab="grab"][data-layout="split"] .queue {
+    height: 100%;
   }
 }
 

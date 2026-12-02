@@ -76,13 +76,18 @@ export default function Library() {
 
   const filters = () => [
     { title: t("Type"), value: kind, set: setKind, of: kindOf, options: [["all", t("All")], ["video", t("Video")], ["audio", t("Audio")]] },
-    { title: t("Saved in"), value: place, set: setPlace, of: placeOf, options: [["all", t("All")], ...settings.targets.map((tg) => [tg.id, tg.name]), ["device", t("This device")]] },
+    { title: t("Saved in"), value: place, set: setPlace, of: placeOf, space: true, options: [["all", t("All")], ...settings.targets.map((tg) => [tg.id, tg.name]), ["device", t("This device")]] },
     {
       title: t("Added"), value: age, set: setAge, options: [["all", t("Any time")], ["1", t("Today")], ["7", t("Last 7 days")], ["30", t("Last 30 days")]],
       test: (f, v) => Date.now() / 1000 - f.created < +v * DAY,
     },
     { title: t("Status"), value: state, set: setState, of: (f) => (f.exists ? "here" : "gone"), options: [["all", t("All")], ["here", t("Available")], ["gone", t("Removed")]] },
   ];
+  // disk space of the files still there: in total, and per destination (whatever else is filtered)
+  const here = () => (files() || []).filter((f) => f.exists);
+  const space = (list) => list.reduce((n, f) => n + (f.size || 0), 0);
+  const spaceOf = (g, v) => space(here().filter((f) => v === "all" || g.of(f) === v));
+
   const filtered = () => filters().some((g) => g.value() !== "all");
   const passes = (f, g, v) => v === "all" || (g.test ? g.test(f, v) : g.of(f) === v);
 
@@ -141,6 +146,12 @@ export default function Library() {
   return (
     <section class="library">
       <aside class="filters">
+        <div class="usage">
+          <b>{bytes(space(here())) || "0 B"}</b> {t("used")}
+          <small>
+            {here().length} {t("files")}
+          </small>
+        </div>
         <For each={filters()}>
           {(g) => (
             <div class="filter">
@@ -150,7 +161,7 @@ export default function Library() {
                   <>
                     <button classList={{ on: g.value() === v }} onClick={() => g.set(v)}>
                       <span>{label}</span>
-                      <small>{count(g, v)}</small>
+                      <small>{g.space ? bytes(spaceOf(g, v)) || "0 B" : count(g, v)}</small>
                     </button>
                     {/* "all" first, then a line, then the real choices */}
                     <Show when={i() === 0}>
