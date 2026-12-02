@@ -39,6 +39,20 @@ async def startup():
     loop = asyncio.get_running_loop()
     worker.notify = broadcast
     worker.start()
+    threading.Thread(target=fill_durations, daemon=True).start()
+
+
+def fill_durations():
+    """Files saved before durations were recorded get theirs from ffprobe, once."""
+    for f in store.q("SELECT id, path FROM files WHERE duration IS NULL"):
+        if not os.path.exists(f["path"]):
+            continue
+        r = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", f["path"]],
+                           capture_output=True, text=True, timeout=60)
+        try:
+            store.x("UPDATE files SET duration=? WHERE id=?", float(r.stdout.strip()), f["id"])
+        except ValueError:
+            store.x("UPDATE files SET duration=0 WHERE id=?", f["id"])  # no duration to find; don't try again
 
 
 # ---------- auth: one optional password, a cookie holding an HMAC of its hash ----------
@@ -272,6 +286,41 @@ def delete_file(file_id: int):
     if f["job_id"] and store.get_job(f["job_id"]):
         broadcast(f["job_id"])  # its queue row now shows the file as deleted
     return {"ok": True}
+
+
+# ---------- statistics ----------
+@app.get("/api/stats")
+def stats():
+    files = [store.file_dict(f) for f in store.q("SELECT * FROM files")]
+    here = [f for f in files if f["exists"]]
+    audio = lambda f: f["name"].rsplit(".", 1)[-1].lower() in ("mp3", "m4a", "opus", "flac", "ogg", "wav", "aac")
+    day = 86400
+    today = int(time.time() // day)
+    per_day = [0] * 30
+    for f in files:
+        ago = today - int(f["created"] // day)
+        if 0 <= ago < 30:
+            per_day[29 - ago] += 1
+    sources = {}
+    for f in files:
+        sources[f["source"] or "?"] = sources.get(f["source"] or "?", 0) + 1
+    places = {}
+    for f in here:
+        places[f["target"]] = places.get(f["target"], 0) + (f["size"] or 0)
+    outcomes = {r["status"]: r["n"] for r in store.q("SELECT status, COUNT(*) n FROM jobs GROUP BY status")}
+    return {
+        "files": len(files),
+        "here": len(here),
+        "used": sum(f["size"] or 0 for f in here),
+        "seconds": sum(f["duration"] or 0 for f in files),
+        "per_day": per_day,  # oldest first, the last one is today
+        "first_day": (today - 29) * day,
+        "sources": sorted(sources.items(), key=lambda s: -s[1]),
+        "kinds": {k: {"count": len(fs), "bytes": sum(f["size"] or 0 for f in fs if f["exists"])}
+                  for k, fs in (("video", [f for f in files if not audio(f)]), ("audio", [f for f in files if audio(f)]))},
+        "places": places,
+        "outcomes": outcomes,
+    }
 
 
 # ---------- settings ----------

@@ -7,6 +7,7 @@ import sqlite3
 import threading
 import time
 from pathlib import Path
+from urllib.parse import urlparse
 
 DATA = Path(os.environ.get("STASH_DATA", "data")).resolve()
 # Every folder mounted under ROOT can become a download target.
@@ -157,6 +158,13 @@ def evict_cache():
             total -= f["size"] or 0
 
 
+def site(url):
+    """youtube.com, soundcloud.com, ...: where a download came from, for the statistics."""
+    host = urlparse(url or "").hostname or ""
+    host = host.removeprefix("www.").removeprefix("m.").removeprefix("music.")
+    return {"youtu.be": "youtube.com"}.get(host, host) or None
+
+
 def now():
     return time.time()
 
@@ -169,3 +177,11 @@ if "nfiles" not in _columns:
     x("ALTER TABLE jobs ADD COLUMN nfiles INTEGER")
     # finished jobs from before: as many files as they still list
     x("UPDATE jobs SET nfiles=(SELECT COUNT(*) FROM files WHERE files.job_id=jobs.id) WHERE status='done'")
+
+_file_columns = [r["name"] for r in q("PRAGMA table_info(files)")]
+if "source" not in _file_columns:
+    x("ALTER TABLE files ADD COLUMN source TEXT")
+    x("ALTER TABLE files ADD COLUMN duration REAL")
+    # files from before: the site from their job's link, where the job is still there
+    for f in q("SELECT files.id, jobs.url FROM files JOIN jobs ON jobs.id = files.job_id"):
+        x("UPDATE files SET source=? WHERE id=?", site(f["url"]), f["id"])

@@ -70,7 +70,8 @@ def main(url, args):
         if d["status"] == "finished" and d["postprocessor"] == "MoveFiles":
             info = d["info_dict"]
             emit(type="file", path=info["filepath"], title=info.get("title"), thumb=info.get("thumbnail"),
-                 job_title=info.get("playlist_title") or info.get("title"))
+                 job_title=info.get("playlist_title") or info.get("title"), duration=info.get("duration"),
+                 source=info.get("webpage_url") or info.get("original_url"))
 
     opts = yt_dlp.parse_options(args).ydl_opts
     opts.update(progress_hooks=[progress], postprocessor_hooks=[post], logger=Log(), quiet=True, noprogress=True)
