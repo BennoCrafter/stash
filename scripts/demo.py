@@ -42,7 +42,6 @@ store.save_settings({
     ],
     "default_target": "films",
     "concurrency": 0,  # keeps the demo jobs from being downloaded
-    "layout": "split",
 })
 
 # made-up titles: (title, site, kind, target, minutes, MB)
