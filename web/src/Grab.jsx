@@ -9,7 +9,7 @@ import Queue from "./Queue";
 
 /** Video or audio with its quality and format: the same picker here and for the default in Settings. */
 export function FormatPicker(p) {
-  const kinds = () => [["video", t("Video")], ["audio", t("Audio")], ...(p.withFormat ? [["format", t("Format")]] : [])];
+  const kinds = () => [["video", t("Video")], ["audio", t("Audio")], ...(p.withFormat ? [["format", t("Custom")]] : [])];
   const quality = () => [["best", t("Best available")], ["2160", "2160p · 4K"], ["1440", "1440p"], ["1080", "1080p"], ["720", "720p"], ["480", "480p"]];
   const audio = () => [["mp3", "MP3"], ["m4a", "M4A · AAC"], ["opus", "Opus"], ["flac", "FLAC · " + t("lossless")]];
   const bitrate = () => [["0", t("Best quality")], ["320K", "320 kbit/s"], ["256K", "256 kbit/s"], ["192K", "192 kbit/s"], ["128K", "128 kbit/s"]];
@@ -158,7 +158,7 @@ export default function Grab() {
         <Show when={info()}>
           {(i) => (
             <div class="preview">
-              <div class="cover">
+              <div class="thumb">
                 <Thumb srcs={[i().thumb]} fallback={mdiFileVideoOutline} />
               </div>
               <div>

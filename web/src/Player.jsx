@@ -1,6 +1,6 @@
 import { createSignal, onCleanup, Show } from "solid-js";
-import { mdiClose, mdiMusicNote, mdiPlay, mdiPause, mdiRewind15, mdiFastForward15, mdiVolumeHigh, mdiVolumeOff, mdiFullscreen } from "@mdi/js";
-import { duration } from "./api";
+import { mdiClose, mdiMusicNote, mdiPlay, mdiPause, mdiRewind15, mdiFastForward15, mdiVolumeHigh, mdiVolumeOff, mdiFullscreen, mdiDownload } from "@mdi/js";
+import { duration, saveToDevice } from "./api";
 import { t } from "./i18n";
 import { Icon, Modal, Thumb } from "./ui";
 
@@ -13,6 +13,9 @@ export default function Player(p) {
     <Modal onClose={p.onClose} class="player">
       <header>
         <span class="title">{p.file.title || p.file.name}</span>
+        <button class="btn ghost small" onClick={() => saveToDevice(p.file.id)} title={t("Save to device")}>
+          <Icon path={mdiDownload} /> {t("Download")}
+        </button>
         <button class="btn ghost icon-only" onClick={p.onClose} title={t("Back")}>
           <Icon path={mdiClose} />
         </button>
@@ -110,8 +113,8 @@ function Vinyl(p) {
       const h = (canvas.height = canvas.clientHeight * devicePixelRatio);
       analyser.getByteFrequencyData(data);
       const grad = g.createLinearGradient(0, 0, w, 0);
-      grad.addColorStop(0, "#c76a3c");
-      grad.addColorStop(1, "#2aa7d6");
+      grad.addColorStop(0, "#7fd6a0");
+      grad.addColorStop(1, "#5ac8fa");
       g.fillStyle = grad;
       const step = w / bars;
       for (let i = 0; i < bars; i++) {
