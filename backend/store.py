@@ -150,6 +150,11 @@ def forget_jobs(where, *args):
             raise
 
 
+def take_path(path, file_id):
+    """`file_id` now owns `path`: drop older entries for it, or deleting one of those would delete this file."""
+    x("DELETE FROM files WHERE path=? AND id!=?", path, file_id)
+
+
 def job_dict(j):
     j["opts"] = json.loads(j["opts"])
     j["files"] = [f for f in q("SELECT id, path, size FROM files WHERE job_id=?", j["id"]) if os.path.exists(f["path"])]

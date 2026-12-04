@@ -99,11 +99,12 @@ def run(job):
             # jobs queued without a lookup (share sheet) learn their title here
             store.x("UPDATE jobs SET title=COALESCE(title, ?), thumb=COALESCE(thumb, ?) WHERE id=?", e["job_title"], e["thumb"], jid)
             path = e["path"]
-            store.x(
+            fid = store.x(
                 "INSERT INTO files (job_id, path, title, thumb, target, size, created, source, duration) VALUES (?,?,?,?,?,?,?,?,?)",
                 jid, path, e["title"], e["thumb"], o.get("target"), os.path.getsize(path) if os.path.exists(path) else 0, store.now(),
                 store.site(e.get("source") or job["url"]), e.get("duration"),
             )
+            store.take_path(path, fid)
         elif e["type"] == "error":
             error = e["message"]
         if e["type"] != "log":

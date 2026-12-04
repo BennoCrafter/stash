@@ -274,6 +274,7 @@ def rename(file_id: int, body: dict):
         raise HTTPException(409, "a file with that name exists")
     os.rename(f["path"], new)
     store.x("UPDATE files SET path=? WHERE id=?", new, file_id)
+    store.take_path(new, file_id)
     return get_file(file_id)
 
 
@@ -296,6 +297,7 @@ def move(file_id: int, body: dict):
         raise HTTPException(409, "a file with that name exists there")
     shutil.move(f["path"], new)  # targets can be different disks, so no os.rename
     store.x("UPDATE files SET path=?, target=? WHERE id=?", new, target, file_id)
+    store.take_path(new, file_id)
     return get_file(file_id)
 
 

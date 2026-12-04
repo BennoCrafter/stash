@@ -42,4 +42,11 @@ store.forget_jobs("1")
 store.forget_jobs("1")
 assert {r["status"]: r["n"] for r in store.q("SELECT * FROM tally")} == {"done": 2, "error": 1}
 assert [r["status"] for r in store.q("SELECT status FROM jobs")] == ["queued"]
+
+# a file arriving where a removed one used to be takes over its path; the stale entry goes
+old = store.x("INSERT INTO files (path) VALUES ('/mnt/x/a.mp4')")
+new = store.x("INSERT INTO files (path) VALUES ('/mnt/y/a.mp4')")
+store.x("UPDATE files SET path='/mnt/x/a.mp4' WHERE id=?", new)
+store.take_path("/mnt/x/a.mp4", new)
+assert [r["id"] for r in store.q("SELECT id FROM files WHERE path='/mnt/x/a.mp4'")] == [new]
 print("ok")
