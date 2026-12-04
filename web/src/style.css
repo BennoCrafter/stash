@@ -882,7 +882,7 @@ main {
 }
 .filters {
   position: sticky;
-  top: 84px;
+  top: 90px; /* where it already sits, so it doesn't shift when scrolling starts */
   display: flex;
   flex-direction: column;
   gap: 16px;
@@ -991,6 +991,8 @@ main {
   white-space: nowrap;
 }
 .filter button small {
+  flex-shrink: 0; /* "12.3 GB" stays on one line; the label gets the ellipsis */
+  white-space: nowrap;
   color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
@@ -1606,6 +1608,17 @@ main {
 .stats .card > h2 + .hbars,
 .stats .card > h2 + .empty {
   margin-top: 14px;
+}
+.card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-bottom: 14px;
+}
+.card-head h2 {
+  margin: 0;
 }
 .days {
   display: grid;

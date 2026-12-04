@@ -3,7 +3,7 @@ import { mdiCheck, mdiAlertCircleOutline, mdiCancel, mdiProgressDownload } from 
 import { api, bytes } from "./api";
 import { settings, jobs } from "./state";
 import { t, lang } from "./i18n";
-import { Icon } from "./ui";
+import { Icon, Seg } from "./ui";
 
 const hours = (s) => {
   const h = Math.floor(s / 3600), m = Math.round((s % 3600) / 60);
@@ -37,11 +37,11 @@ function HBars(p) {
   );
 }
 
-/** Downloads per day: one bar per day, hover (or tap) shows the day and count. */
+/** Downloads over time: one bar per day (or month), hover (or tap) shows its date and count. */
 function Days(p) {
   const [hover, setHover] = createSignal(null);
   const max = () => Math.max(1, ...p.values);
-  const date = (i) => new Date((p.first + i * 86400) * 1000).toLocaleDateString(lang(), { day: "numeric", month: "short" });
+  const date = (i) => p.date(i);
   return (
     <div class="days">
       <span class="days-max">{max()}</span>
@@ -61,8 +61,10 @@ function Days(p) {
       </div>
       <div class="days-axis">
         <span>{date(0)}</span>
-        <span>{date(14)}</span>
-        <span>{t("Today")}</span>
+        <Show when={p.values.length > 2}>
+          <span>{date(Math.floor(p.values.length / 2))}</span>
+        </Show>
+        <span>{p.last || date(p.values.length - 1)}</span>
       </div>
     </div>
   );
@@ -71,6 +73,7 @@ function Days(p) {
 export default function Stats() {
   // fresh numbers whenever a job finishes
   const [s] = createResource(() => jobs.filter((j) => j.status === "done").length + 1, () => api("/stats"));
+  const [range, setRange] = createSignal("30");
   const placeName = (id) => (id === "device" ? t("This device") : settings.targets.find((tg) => tg.id === id)?.name || id);
 
   return (
@@ -101,9 +104,23 @@ export default function Stats() {
           </div>
 
           <div class="card">
-            <h2>{t("Downloads per day")}</h2>
-            <p class="hint">{t("Last 30 days")}</p>
-            <Days values={d().per_day} first={d().first_day} />
+            <div class="card-head">
+              <h2>{range() === "30" ? t("Downloads per day") : t("Downloads per month")}</h2>
+              <Seg value={range()} onChange={setRange} options={[["30", t("Last 30 days")], ["all", t("All time")]]} />
+            </div>
+            <Show when={range() === "30"} fallback={
+                <Show when={d().per_month.length} fallback={<p class="empty small">{t("Nothing yet.")}</p>}>
+                  <Days
+                    values={d().per_month.map(([, n]) => n)}
+                    date={(i) => {
+                      const [y, m] = d().per_month[i][0].split("-");
+                      return new Date(y, m - 1).toLocaleDateString(lang(), { month: "short", year: "numeric" });
+                    }}
+                  />
+                </Show>
+              }>
+              <Days values={d().per_day} last={t("Today")} date={(i) => new Date((d().first_day + i * 86400) * 1000).toLocaleDateString(lang(), { day: "numeric", month: "short" })} />
+            </Show>
           </div>
 
           <div class="stat-grid">
@@ -140,7 +157,6 @@ export default function Stats() {
                   { label: t("In the queue"), icon: mdiProgressDownload, value: (d().outcomes.queued || 0) + (d().outcomes.running || 0), text: (d().outcomes.queued || 0) + (d().outcomes.running || 0), color: "var(--accent)" },
                 ]}
               />
-              <p class="hint small">{t("Only jobs still in the queue; “Clear finished” removes them from here too.")}</p>
             </div>
           </div>
         </section>

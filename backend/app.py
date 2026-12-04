@@ -183,20 +183,20 @@ def again(job_id: int):
     if not old or old["status"] in ("queued", "running"):
         raise HTTPException(409, "still in the queue")
     new = add_job({"url": old["url"], "opts": old["opts"], "title": old["title"], "thumb": old["thumb"]})
-    store.x("DELETE FROM jobs WHERE id=?", job_id)
+    store.forget_jobs("id=?", job_id)
     detach_files()
     return new
 
 
 @app.delete("/api/jobs/{job_id}")
 def remove_job(job_id: int):
-    store.x("DELETE FROM jobs WHERE id=? AND status NOT IN ('running','queued')", job_id)
+    store.forget_jobs("id=?", job_id)
     return detach_files()
 
 
 @app.delete("/api/jobs")
 def clear_jobs():
-    store.x("DELETE FROM jobs WHERE status NOT IN ('running','queued')")
+    store.forget_jobs("1")
     return detach_files()
 
 
@@ -330,7 +330,20 @@ def stats():
     places = {}
     for f in here:
         places[f["target"]] = places.get(f["target"], 0) + (f["size"] or 0)
-    outcomes = {r["status"]: r["n"] for r in store.q("SELECT status, COUNT(*) n FROM jobs GROUP BY status")}
+    outcomes = {}
+    for r in store.q("SELECT status, COUNT(*) n FROM jobs GROUP BY status UNION ALL SELECT status, n FROM tally"):
+        outcomes[r["status"]] = outcomes.get(r["status"], 0) + r["n"]
+    # all time: one bar per month, from the first download to this month
+    months = {}
+    for f in files:
+        m = time.strftime("%Y-%m", time.localtime(f["created"]))
+        months[m] = months.get(m, 0) + 1
+    per_month = []
+    if months:
+        y, m = map(int, min(months).split("-"))
+        while f"{y}-{m:02}" <= time.strftime("%Y-%m"):
+            per_month.append([f"{y}-{m:02}", months.get(f"{y}-{m:02}", 0)])
+            y, m = (y + 1, 1) if m == 12 else (y, m + 1)
     return {
         "files": len(files),
         "here": len(here),
@@ -338,6 +351,7 @@ def stats():
         "seconds": sum(f["duration"] or 0 for f in files),
         "per_day": per_day,  # oldest first, the last one is today
         "first_day": (today - 29) * day,
+        "per_month": per_month,  # [["2026-11", n], ...], oldest first
         "sources": sorted(sources.items(), key=lambda s: -s[1]),
         "kinds": {k: {"count": len(fs), "bytes": sum(f["size"] or 0 for f in fs if f["exists"])}
                   for k, fs in (("video", [f for f in files if not audio(f)]), ("audio", [f for f in files if audio(f)]))},

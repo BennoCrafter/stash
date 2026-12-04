@@ -34,4 +34,12 @@ tick = lambda fid, done, **i: dl.overall({"status": "downloading", "downloaded_b
 assert tick("v", 150) == 0.375 and tick("a", 50) == 0.875
 assert tick("a", 100, n_entries=4, playlist_index=2) == 0.5
 assert dl.overall({"status": "finished", "info_dict": {}}) == 1
+
+# jobs cleared from the queue keep counting in the statistics; queued ones stay put
+for st in ("done", "done", "error", "queued"):
+    store.x("INSERT INTO jobs (status) VALUES (?)", st)
+store.forget_jobs("1")
+store.forget_jobs("1")
+assert {r["status"]: r["n"] for r in store.q("SELECT * FROM tally")} == {"done": 2, "error": 1}
+assert [r["status"] for r in store.q("SELECT status FROM jobs")] == ["queued"]
 print("ok")

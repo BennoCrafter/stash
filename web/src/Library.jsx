@@ -75,7 +75,8 @@ export default function Library() {
   const placeOf = (f) => (f.target === "device" ? "device" : f.target);
   const where = (f) => (f.target === "device" ? t("This device") : settings.targets.find((tg) => tg.id === f.target)?.name || f.path.split("/").slice(-2, -1)[0]);
 
-  const filters = () => [
+  // a memo, so each group stays the same object and count() can tell it apart from the others
+  const filters = createMemo(() => [
     { title: t("Type"), value: kind, set: setKind, of: kindOf, options: [["all", t("All")], ["video", t("Video")], ["audio", t("Audio")]] },
     { title: t("Saved in"), value: place, set: setPlace, of: placeOf, space: true, options: [["all", t("All")], ...settings.targets.map((tg) => [tg.id, tg.name]), ["device", t("This device")]] },
     {
@@ -83,7 +84,7 @@ export default function Library() {
       test: (f, v) => Date.now() / 1000 - f.created < +v * DAY,
     },
     { title: t("Status"), value: state, set: setState, of: (f) => (f.exists ? "here" : "gone"), options: [["all", t("All")], ["here", t("Available")], ["gone", t("Removed")]] },
-  ];
+  ]);
   // disk space of the files still there: in total, and per destination (whatever else is filtered)
   const here = () => (files() || []).filter((f) => f.exists);
   const space = (list) => list.reduce((n, f) => n + (f.size || 0), 0);
@@ -128,9 +129,21 @@ export default function Library() {
       ok: t("Move"),
     });
     if (!target) return;
-    await Promise.all(list.map((f) => api(`/files/${f.id}/move`, { method: "POST", body: { target } }).then((nf) => mutate((fs) => fs.map((x) => (x.id === f.id ? nf : x))), (e) => say(e.message, true))));
+    list = list.filter((f) => f.target !== target);
+    const swap = (id, nf) => mutate((fs) => fs.map((x) => (x.id === id ? nf : x)));
+    // shown as moved right away; copying between disks can take minutes, so it runs on in the background
+    list.forEach((f) => swap(f.id, { ...f, target, moving: true }));
     setPicked(new Set());
-    if (list.length > 1) setSelecting(false);
+    setSelecting(false);
+    // one after another: parallel copies only fight over the same disks
+    for (const f of list) {
+      try {
+        swap(f.id, await api(`/files/${f.id}/move`, { method: "POST", body: { target } }));
+      } catch (e) {
+        swap(f.id, f);
+        say(`${f.name}: ${e.message}`, true);
+      }
+    }
   }
 
   async function remove(list) {
@@ -156,8 +169,17 @@ export default function Library() {
   };
   const allPicked = () => shown().length > 0 && shown().every((f) => picked().has(f.id));
   const stopSelecting = () => (setSelecting(false), setPicked(new Set()));
-  // Esc leaves selecting, unless a dialog is open (that one closes first)
-  const onEsc = (e) => e.key === "Escape" && selecting() && !document.querySelector(".modal") && stopSelecting();
+  let search;
+  const onEsc = (e) => {
+    // Cmd/Ctrl+F searches the library instead of the page
+    if ((e.metaKey || e.ctrlKey) && e.key === "f" && search) {
+      e.preventDefault();
+      search.focus();
+      search.select();
+    }
+    // Esc leaves selecting, unless a dialog is open (that one closes first)
+    else if (e.key === "Escape" && selecting() && !document.querySelector(".modal")) stopSelecting();
+  };
   document.addEventListener("keydown", onEsc);
   onCleanup(() => document.removeEventListener("keydown", onEsc));
 
@@ -177,7 +199,7 @@ export default function Library() {
               <For each={g.options}>
                 {([v, label], i) => (
                   <>
-                    <button classList={{ on: g.value() === v }} onClick={() => g.set(v)}>
+                    <button classList={{ on: g.value() === v }} onClick={() => g.set(v)} title={`${label}: ${g.space ? bytes(spaceOf(g, v)) || "0 B" : count(g, v)}`}>
                       <span>{label}</span>
                       <small>{g.space ? bytes(spaceOf(g, v)) || "0 B" : count(g, v)}</small>
                     </button>
@@ -205,7 +227,7 @@ export default function Library() {
               <>
                 <label class="search">
                   <Icon path={mdiMagnify} />
-                  <input class="input" type="search" placeholder={t("Search the library")} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
+                  <input ref={search} class="input" type="search" title={t("Search the library") + " (⌘F)"} placeholder={t("Search the library")} value={query()} onInput={(e) => setQuery(e.currentTarget.value)} />
                 </label>
                 <button class="btn ghost icon-only filter-toggle" classList={{ on: showFilters() || filtered() }} onClick={() => setShowFilters(!showFilters())} title={t("Filters")} aria-expanded={showFilters()}>
                   <Icon path={mdiFilterVariant} />
@@ -275,15 +297,18 @@ export default function Library() {
                   meta={
                     <>
                       <span><Icon path={f.target === "device" ? mdiCellphone : mdiFolderOutline} /> {where(f)}</span>
+                      <Show when={f.moving}>
+                        <span>{t("Moving…")}</span>
+                      </Show>
                       <span>{f.exists ? bytes(f.size) : t("Removed from cache")}</span>
                       <span>{new Date(f.created * 1000).toLocaleDateString(lang(), { day: "numeric", month: "short" })}</span>
                     </>
                   }
                   actions={[
                     f.exists && { icon: mdiDownload, label: t("Save to device"), run: () => saveToDevice(f.id) },
-                    f.exists && { icon: mdiPencil, label: t("Rename"), run: () => setEditing(f.id) },
-                    f.exists && { icon: mdiFolderMoveOutline, label: t("Move"), run: () => move([f]) },
-                    { icon: mdiTrashCanOutline, label: t("Delete"), run: () => remove([f]), danger: true },
+                    f.exists && !f.moving && { icon: mdiPencil, label: t("Rename"), run: () => setEditing(f.id) },
+                    f.exists && !f.moving && { icon: mdiFolderMoveOutline, label: t("Move"), run: () => move([f]) },
+                    !f.moving && { icon: mdiTrashCanOutline, label: t("Delete"), run: () => remove([f]), danger: true },
                   ].filter(Boolean)}
                 />
               )}

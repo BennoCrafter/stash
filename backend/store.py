@@ -108,6 +108,8 @@ CREATE TABLE IF NOT EXISTS files (
   id INTEGER PRIMARY KEY, job_id INTEGER, path TEXT, title TEXT, thumb TEXT,
   target TEXT, size INTEGER, created REAL
 );
+-- outcomes of jobs removed from the queue, so the statistics keep them
+CREATE TABLE IF NOT EXISTS tally (status TEXT PRIMARY KEY, n INTEGER);
 """)
 # Downloads cut off by a restart start over.
 db.execute("UPDATE jobs SET status='queued', progress=0 WHERE status='running'")
@@ -121,6 +123,21 @@ def q(sql, *args):
 def x(sql, *args):
     with db_lock:
         return db.execute(sql, args).lastrowid
+
+
+def forget_jobs(where, *args):
+    """Deletes finished jobs matching `where`, adding their outcomes to the tally first."""
+    where += " AND status NOT IN ('running','queued')"
+    with db_lock:
+        db.execute("BEGIN")
+        try:
+            db.execute(f"INSERT INTO tally SELECT status, COUNT(*) FROM jobs WHERE {where} GROUP BY status "
+                       "ON CONFLICT(status) DO UPDATE SET n = n + excluded.n", args)
+            db.execute(f"DELETE FROM jobs WHERE {where}", args)
+            db.execute("COMMIT")
+        except Exception:
+            db.execute("ROLLBACK")
+            raise
 
 
 def job_dict(j):
