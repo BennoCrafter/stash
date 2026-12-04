@@ -150,7 +150,7 @@ export function Thumb(p) {
 // ---------- confirm / prompt in the app's own style ----------
 const [dialog, setDialog] = createSignal(null);
 
-/** Resolves to true (confirm) or the typed text (with `value`), or null when cancelled. */
+/** Resolves to true (confirm), the typed text (with `value`), the picked one (with `choices`: [value, label] pairs), or null when cancelled. */
 export const ask = (opts) => new Promise((resolve) => setDialog({ ...opts, resolve }));
 
 export function Dialogs() {
@@ -158,6 +158,7 @@ export function Dialogs() {
     <Show when={dialog()}>
       {(d) => {
         const [text, setText] = createSignal(d().value ?? "");
+        const [choice, setChoice] = createSignal(d().choices?.[0]?.[0]);
         // read before closing: once the dialog is gone, d() throws (stale read)
         const { resolve } = d();
         const done = (result) => {
@@ -170,6 +171,7 @@ export function Dialogs() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                if (d().choices) return done(choice());
                 if (!prompting) return done(true);
                 if (text().trim()) done(text().trim());
               }}
@@ -177,6 +179,9 @@ export function Dialogs() {
               <h2>{d().title}</h2>
               <Show when={d().text}>
                 <p class="hint">{d().text}</p>
+              </Show>
+              <Show when={d().choices}>
+                <Dropdown options={d().choices} value={choice()} onChange={setChoice} />
               </Show>
               <Show when={prompting}>
                 <input class="input" value={text()} onInput={(e) => setText(e.currentTarget.value)} ref={(el) => setTimeout(() => el.select())} />

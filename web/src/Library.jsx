@@ -1,5 +1,5 @@
 import { createResource, createSignal, createMemo, For, Show, onCleanup } from "solid-js";
-import { mdiDownload, mdiPencil, mdiTrashCanOutline, mdiMagnify, mdiFolderOutline, mdiCellphone, mdiMusicNote, mdiFileVideoOutline, mdiCheckboxMultipleMarkedOutline, mdiClose, mdiFilterRemoveOutline, mdiFilterVariant } from "@mdi/js";
+import { mdiDownload, mdiPencil, mdiTrashCanOutline, mdiMagnify, mdiFolderOutline, mdiCellphone, mdiMusicNote, mdiFileVideoOutline, mdiCheckboxMultipleMarkedOutline, mdiClose, mdiFilterRemoveOutline, mdiFilterVariant, mdiFolderMoveOutline } from "@mdi/js";
 import { api, say, bytes, saveToDevice } from "./api";
 import { settings, jobs, setPlaying } from "./state";
 import { t, lang } from "./i18n";
@@ -116,6 +116,23 @@ export default function Library() {
     }
   }
 
+  async function move(list) {
+    list = list.filter((f) => f.exists);
+    // a single file's own folder is no choice
+    const choices = settings.targets.filter((tg) => list.length > 1 || tg.id !== list[0]?.target).map((tg) => [tg.id, tg.name]);
+    if (!list.length || !choices.length) return say(t("There is no other folder to move to."), true);
+    const target = await ask({
+      title: list.length === 1 ? t("Move this file?") : t("Move {n} files?").replace("{n}", list.length),
+      text: list.length === 1 ? list[0].name : undefined,
+      choices,
+      ok: t("Move"),
+    });
+    if (!target) return;
+    await Promise.all(list.map((f) => api(`/files/${f.id}/move`, { method: "POST", body: { target } }).then((nf) => mutate((fs) => fs.map((x) => (x.id === f.id ? nf : x))), (e) => say(e.message, true))));
+    setPicked(new Set());
+    if (list.length > 1) setSelecting(false);
+  }
+
   async function remove(list) {
     const one = list.length === 1;
     const ok = await ask({
@@ -209,6 +226,9 @@ export default function Library() {
             <button class="btn ghost small" onClick={() => setPicked(allPicked() ? new Set() : new Set(shown().map((f) => f.id)))}>
               {allPicked() ? t("Select none") : t("Select all")}
             </button>
+            <button class="btn ghost small" disabled={!picked().size} onClick={() => move(shown().filter((f) => picked().has(f.id)))}>
+              <Icon path={mdiFolderMoveOutline} /> {t("Move")}
+            </button>
             <button class="btn danger-fill small" disabled={!picked().size} onClick={() => remove(shown().filter((f) => picked().has(f.id)))}>
               <Icon path={mdiTrashCanOutline} /> {t("Delete")}
             </button>
@@ -262,6 +282,7 @@ export default function Library() {
                   actions={[
                     f.exists && { icon: mdiDownload, label: t("Save to device"), run: () => saveToDevice(f.id) },
                     f.exists && { icon: mdiPencil, label: t("Rename"), run: () => setEditing(f.id) },
+                    f.exists && { icon: mdiFolderMoveOutline, label: t("Move"), run: () => move([f]) },
                     { icon: mdiTrashCanOutline, label: t("Delete"), run: () => remove([f]), danger: true },
                   ].filter(Boolean)}
                 />

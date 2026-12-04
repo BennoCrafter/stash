@@ -8,6 +8,7 @@ import subprocess
 import sys
 import threading
 import re
+import shutil
 import time
 import urllib.request
 from pathlib import Path
@@ -273,6 +274,28 @@ def rename(file_id: int, body: dict):
         raise HTTPException(409, "a file with that name exists")
     os.rename(f["path"], new)
     store.x("UPDATE files SET path=? WHERE id=?", new, file_id)
+    return get_file(file_id)
+
+
+@app.post("/api/files/{file_id}/move")
+def move(file_id: int, body: dict):
+    f = get_file(file_id)
+    target = body.get("target")
+    if not f["exists"]:
+        raise HTTPException(410, "file is gone")
+    # the device cache gets cleaned out, so it is not a place to move files to
+    if target == "device":
+        raise HTTPException(400, "unknown target")
+    try:
+        new = os.path.join(worker.target_dir({"target": target}, store.get_settings()), f["name"])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if new == f["path"]:
+        return f
+    if os.path.exists(new):
+        raise HTTPException(409, "a file with that name exists there")
+    shutil.move(f["path"], new)  # targets can be different disks, so no os.rename
+    store.x("UPDATE files SET path=?, target=? WHERE id=?", new, target, file_id)
     return get_file(file_id)
 
 
