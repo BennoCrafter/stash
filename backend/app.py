@@ -383,6 +383,8 @@ def save(body: dict):
         path = store.inside_root(t["path"])
         if not path:
             raise HTTPException(400, f"{t['path']} is not inside {store.ROOT}")
+        if not store.mounted(path):
+            raise HTTPException(400, f"{t['path']} is not a mounted folder: files there are lost when the container is rebuilt. Add it as a volume in compose.yml, or pick a folder inside one that is.")
         t["path"] = str(path)
     if "new_password" in body:
         patch["password"] = store.hash_password(body["new_password"])
@@ -408,6 +410,8 @@ def mkdir(body: dict):
     p = store.inside_root(os.path.join(body.get("path", ""), body.get("name", "")))
     if not p or not body.get("name") or "/" in body["name"]:
         raise HTTPException(400, "bad folder name")
+    if not store.mounted(p):
+        raise HTTPException(400, "not inside a mounted folder: it would be lost when the container is rebuilt")
     p.mkdir(exist_ok=True)
     return {"path": str(p)}
 

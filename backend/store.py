@@ -10,7 +10,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 DATA = Path(os.environ.get("STASH_DATA", "data")).resolve()
-# Every folder mounted under ROOT can become a download target.
+# Every folder mounted under ROOT can become a download target (only mounted ones: see mounted()).
 ROOT = Path(os.environ.get("STASH_ROOT", "/mnt")).resolve()
 CACHE = DATA / "cache"
 COOKIES = DATA / "cookies.txt"
@@ -93,6 +93,16 @@ def inside_root(path):
     """Resolved path if it lies inside ROOT, else None (blocks ../ escapes and symlinks out)."""
     p = Path(path).resolve()
     return p if p == ROOT or ROOT in p.parents else None
+
+
+def mounted(path):
+    """False for a folder that would only live inside the Docker container: the next rebuild wipes it."""
+    if not os.path.exists("/.dockerenv"):
+        return True
+    p = Path(path)
+    while not p.exists():
+        p = p.parent
+    return p.stat().st_dev != os.stat("/").st_dev
 
 
 db = sqlite3.connect(DATA / "stash.db", check_same_thread=False, isolation_level=None)

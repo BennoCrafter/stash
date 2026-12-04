@@ -10,7 +10,8 @@ services:
     volumes:
       # settings, history, cookies, backgrounds and the device cache (homie sets DATA)
       - ${DATA:-./data}:/app/data
-      # every folder under /mnt can become a destination in Settings; add your own:
-      - ${DOWNLOADS:-./downloads}:/mnt/downloads
+      # every folder under /mnt can become a destination in Settings, and new ones made there
+      # land on the host too; other disks can still be mounted beneath it:
+      - ${MEDIA:-./media}:/mnt
       # - /path/to/media/movies:/mnt/movies
       # - /path/to/media/music:/mnt/music

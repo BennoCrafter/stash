@@ -63,6 +63,8 @@ def target_dir(o, s):
     path = t and store.inside_root(t["path"])
     if not path:
         raise ValueError("unknown target")
+    if not store.mounted(path):
+        raise ValueError(f"{path} is not a mounted folder; files there would be lost when the container is rebuilt")
     path.mkdir(parents=True, exist_ok=True)
     return str(path)
 

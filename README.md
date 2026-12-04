@@ -5,7 +5,8 @@ A clean self-hosted web UI for [yt-dlp](https://github.com/yt-dlp/yt-dlp): paste
 
 ![The download form next to the queue: one job running, two waiting, one that needs a login](docs/screenshots/download.webp)
 
-- **Destinations**: mount host folders under `/mnt` in `compose.yml`, then name them in *Settings* and pick
+- **Destinations**: any folder in `MEDIA` (mounted as `/mnt`; new ones can be made from *Settings*), or other
+  disks mounted beneath `/mnt` in `compose.yml`. Name them in *Settings* and pick
   one per download (one is the default). *This device* sends the file to your browser and keeps a copy in a
   size-capped cache for the library.
 - **Queue**: live progress, cancel at any moment, plain-language errors with the full log one click away,
@@ -36,7 +37,7 @@ docker compose up -d --build
 ```
 
 Open `http://<host>:8005`. Data (settings, history, cookies, cache) lives in `./data`; `PORT`, `DATA` and
-`DOWNLOADS` can be set in `.env` (see `.env.example`).
+`MEDIA` can be set in `.env` (see `.env.example`).
 
 ## Develop
 
