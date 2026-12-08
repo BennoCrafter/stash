@@ -1,11 +1,12 @@
 import { createResource, createSignal, createMemo, For, Show, onCleanup } from "solid-js";
-import { mdiDownload, mdiPencil, mdiTrashCanOutline, mdiMagnify, mdiFolderOutline, mdiCellphone, mdiMusicNote, mdiFileVideoOutline, mdiCheckboxMultipleMarkedOutline, mdiClose, mdiFilterRemoveOutline, mdiFilterVariant, mdiFolderMoveOutline } from "@mdi/js";
+import { mdiDownload, mdiPencil, mdiTrashCanOutline, mdiMagnify, mdiFolderOutline, mdiCellphone, mdiMusicNote, mdiFileVideoOutline, mdiCheckboxMultipleMarkedOutline, mdiClose, mdiFilterRemoveOutline, mdiFilterVariant, mdiFolderMoveOutline, mdiTelevisionPlay } from "@mdi/js";
 import { api, say, bytes, saveToDevice } from "./api";
 import { settings, jobs, setPlaying } from "./state";
 import { t, lang } from "./i18n";
 import { Icon, ask } from "./ui";
 import { AUDIO } from "./Player";
 import Row, { vanish } from "./Row";
+import SendToJellyfin from "./Jellyfin";
 
 const fold = (s) => (s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 
@@ -67,13 +68,14 @@ export default function Library() {
   const [age, setAge] = createSignal("all");
   const [state, setState] = createSignal("all");
   const [editing, setEditing] = createSignal(null);
+  const [sending, setSending] = createSignal(null); // the file in the Send to Jellyfin dialog
   const [selecting, setSelecting] = createSignal(false);
   const [picked, setPicked] = createSignal(new Set());
   const [showFilters, setShowFilters] = createSignal(false); // phones: the filters fold away behind a button
 
   const kindOf = (f) => (AUDIO.test(f.name) ? "audio" : "video");
   const placeOf = (f) => (f.target === "device" ? "device" : f.target);
-  const where = (f) => (f.target === "device" ? t("This device") : settings.targets.find((tg) => tg.id === f.target)?.name || f.path.split("/").slice(-2, -1)[0]);
+  const where = (f) => (f.target === "device" ? t("This device") : f.target === "jellyfin" ? "Jellyfin" : settings.targets.find((tg) => tg.id === f.target)?.name || f.path.split("/").slice(-2, -1)[0]);
 
   // a memo, so each group stays the same object and count() can tell it apart from the others
   const filters = createMemo(() => [
@@ -308,6 +310,7 @@ export default function Library() {
                     f.exists && { icon: mdiDownload, label: t("Save to device"), run: () => saveToDevice(f.id) },
                     f.exists && !f.moving && { icon: mdiPencil, label: t("Rename"), run: () => setEditing(f.id) },
                     f.exists && !f.moving && { icon: mdiFolderMoveOutline, label: t("Move"), run: () => move([f]) },
+                    f.exists && !f.moving && kindOf(f) === "video" && { icon: mdiTelevisionPlay, label: t("Send to Jellyfin"), run: () => setSending(f) },
                     !f.moving && { icon: mdiTrashCanOutline, label: t("Delete"), run: () => remove([f]), danger: true },
                   ].filter(Boolean)}
                 />
@@ -316,6 +319,9 @@ export default function Library() {
           </ul>
         </Show>
       </div>
+      <Show when={sending()}>
+        {(f) => <SendToJellyfin file={f()} onClose={() => setSending(null)} onSent={(nf) => mutate((fs) => fs.map((x) => (x.id === nf.id ? nf : x)))} />}
+      </Show>
     </section>
   );
 }
