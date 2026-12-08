@@ -16,7 +16,8 @@ A clean self-hosted web UI for [yt-dlp](https://github.com/yt-dlp/yt-dlp): paste
 - **Send to Jellyfin**: a library video becomes a movie or an episode in your Jellyfin library. Title, year and
   episode are guessed from the file name, a TMDB search with posters makes them exact; the file (and its subtitles)
   moves to `/mnt/jellyfin/movies/Title (Year) [tmdbid-…]/…` or `/mnt/jellyfin/shows/…/Season 01/…`, then Jellyfin
-  rescans. Set the Jellyfin URL and the API keys in *Settings*.
+  rescans. Subtitles get synced to the audio (ffsubsync), also the ones Jellyfin downloads in the next 15 minutes;
+  *Sync subtitles* does it again for any video. Set the Jellyfin URL and the API keys in *Settings*.
 - **Statistics**: downloads per day, sources, video vs. audio, space per destination, job outcomes.
 - **Backgrounds**: built-in palettes or your own: pattern, colours, grain, an image.
 - **Phone**: installable app with a share target (Android: *Share → Stash* queues the link). Installing needs
