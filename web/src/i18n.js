@@ -199,6 +199,8 @@ const de = {
   "In the queue": "In der Warteschlange",
   Filters: "Filter",
   "Drag to resize": "Ziehen zum Ändern der Breite",
+  "For “Send to Jellyfin” in the library: files move into": "Für „An Jellyfin senden“ in der Bibliothek: Dateien wandern nach",
+  "(movies/, shows/), named the way Jellyfin wants, and Jellyfin rescans.": "(movies/, shows/), so benannt, wie Jellyfin es will, und Jellyfin scannt neu.",
   "Drag to resize, double-click to reset": "Ziehen ändert die Breite, Doppelklick setzt sie zurück",
 };
 

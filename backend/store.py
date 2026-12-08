@@ -37,7 +37,23 @@ FIELDS = [
               "An Geräte gesendete Dateien bleiben hier für die Bibliothek; die ältesten fliegen zuerst raus."]},
     {"section": "advanced", "key": "extra_args", "type": "text", "default": "", "mono": True, "wide": True,
      "placeholder": "--sponsorblock-remove sponsor", "label": ["Extra yt-dlp arguments", "Zusätzliche yt-dlp-Argumente"]},
+    # secret: the browser only ever learns that one is set (app.py public_settings)
+    {"section": "jellyfin", "key": "jellyfin_url", "type": "text", "default": "", "placeholder": "http://host.docker.internal:8096",
+     "label": ["Jellyfin URL", "Jellyfin-URL"]},
+    {"section": "jellyfin", "key": "jellyfin_key", "type": "text", "default": "", "secret": True,
+     "label": ["Jellyfin API key", "Jellyfin-API-Schlüssel"],
+     "hint": ["Jellyfin → Dashboard → API Keys", "Jellyfin → Dashboard → API-Schlüssel"]},
+    {"section": "jellyfin", "key": "tmdb_key", "type": "text", "default": "", "secret": True,
+     "label": ["TMDB API key", "TMDB-API-Schlüssel"],
+     "hint": ["For looking up titles: themoviedb.org → Settings → API", "Zum Nachschlagen von Titeln: themoviedb.org → Einstellungen → API"]},
+    {"section": "jellyfin", "key": "bazarr_url", "type": "text", "default": "", "placeholder": "optional",
+     "label": ["Bazarr URL", "Bazarr-URL"]},
+    {"section": "jellyfin", "key": "bazarr_key", "type": "text", "default": "", "secret": True,
+     "label": ["Bazarr API key", "Bazarr-API-Schlüssel"],
+     "hint": ["Optional: Bazarr then looks for subtitles", "Optional: Bazarr sucht dann Untertitel"]},
 ]
+# Jellyfin's library, with movies/ and shows/ in it
+JELLYFIN = ROOT / "jellyfin"
 
 DEFAULTS = {
     "targets": [{"id": "downloads", "name": "Downloads", "path": str(ROOT / "downloads")}],

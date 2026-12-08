@@ -18,7 +18,7 @@ function Field(p) {
   return (
     <div class={"field" + (f.wide ? " wide" : "")}>
       <label for={"f-" + f.key}>{L(f.label)}</label>
-      <Switch fallback={<input id={"f-" + f.key} class={"input" + (f.mono ? " mono" : "")} value={p.value ?? ""} placeholder={L(f.placeholder) || ""} onInput={(e) => set(e.currentTarget.value)} />}>
+      <Switch fallback={<input id={"f-" + f.key} class={"input" + (f.mono ? " mono" : "")} type={f.secret ? "password" : "text"} autocomplete={f.secret ? "off" : undefined} value={p.value ?? ""} placeholder={L(f.placeholder) || ""} onInput={(e) => set(e.currentTarget.value)} />}>
         <Match when={f.type === "number"}>
           <input id={"f-" + f.key} class="input" type="number" min={f.min} max={f.max} value={p.value} onInput={(e) => set(e.currentTarget.value)} />
         </Match>
@@ -203,6 +203,16 @@ export default function Settings() {
         <h2>{t("Limits")}</h2>
         <div class="grid">
           <Fields section="limits" s={s} set={setS} />
+        </div>
+      </section>
+
+      <section class="card">
+        <h2>Jellyfin</h2>
+        <p class="hint">
+          {t("For “Send to Jellyfin” in the library: files move into")} <code>{settings.root}/jellyfin</code> {t("(movies/, shows/), named the way Jellyfin wants, and Jellyfin rescans.")}
+        </p>
+        <div class="grid">
+          <Fields section="jellyfin" s={s} set={setS} />
         </div>
       </section>
 

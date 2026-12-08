@@ -363,8 +363,14 @@ def stats():
 
 
 # ---------- settings ----------
+MASK = "••••••••"  # stands in for a secret that is set; saving it back changes nothing
+
+
 def public_settings():
     s = store.get_settings()
+    for f in store.FIELDS:
+        if f.get("secret") and s[f["key"]]:
+            s[f["key"]] = MASK
     s["password"] = bool(s["password"])
     s["cookies"] = store.COOKIES.exists()
     s["version"] = yt_dlp.version.__version__
@@ -380,7 +386,7 @@ def settings():
 
 @app.put("/api/settings")
 def save(body: dict):
-    patch = {k: store.clean(k, v) for k, v in body.items() if k in store.DEFAULTS and k != "password"}
+    patch = {k: store.clean(k, v) for k, v in body.items() if k in store.DEFAULTS and k != "password" and v != MASK}
     for t in patch.get("targets", []):
         path = store.inside_root(t["path"])
         if not path:
