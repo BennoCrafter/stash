@@ -19,6 +19,7 @@ from fastapi import FastAPI, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 
+import jellyfin
 import store
 import worker
 
@@ -299,6 +300,71 @@ def move(file_id: int, body: dict):
     store.x("UPDATE files SET path=?, target=? WHERE id=?", new, target, file_id)
     store.take_path(new, file_id)
     return get_file(file_id)
+
+
+@app.get("/api/files/{file_id}/jellyfin")
+def jellyfin_guess(file_id: int):
+    return jellyfin.parse_name(get_file(file_id)["name"])
+
+
+@app.get("/api/tmdb")
+def tmdb(kind: str, query: str, year: str = ""):
+    key = store.get_settings()["tmdb_key"].strip()
+    if not key:
+        raise HTTPException(400, "Add a TMDB API key in Settings to look titles up. You can still type the title yourself.")
+    try:
+        return jellyfin.tmdb_search(key, kind, query, year)
+    except Exception as e:
+        raise HTTPException(502, jellyfin.why("TMDB", e))
+
+
+@app.post("/api/files/{file_id}/jellyfin")
+def send_to_jellyfin(file_id: int, body: dict):
+    """Moves the file (and its subtitles) into the Jellyfin library under Jellyfin's naming, then lets Jellyfin and Bazarr know.
+    With "preview" it only says where the file would go."""
+    f = get_file(file_id)
+    try:
+        rel = jellyfin.target_path(body, os.path.splitext(f["name"])[1])
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    if body.get("preview"):
+        return {"path": rel}
+    if not f["exists"]:
+        raise HTTPException(410, "file is gone")
+    lib = store.JELLYFIN
+    if not lib.is_dir() or not store.mounted(lib):
+        raise HTTPException(400, f"There is no Jellyfin library at {lib}. Mount it there in compose.yml.")
+    new = str(lib / rel)
+    stem, new_stem = os.path.splitext(f["path"])[0], os.path.splitext(new)[0]
+    subs = [(stem + x, new_stem + x) for x in jellyfin.sidecars(f["path"])]
+    s, warnings = store.get_settings(), []
+    if new != f["path"]:  # sent before already: only the rescan again
+        if taken := [b for a, b in [(f["path"], new), *subs] if os.path.exists(b)]:
+            raise HTTPException(409, f"Jellyfin already has {os.path.relpath(taken[0], lib)}")
+        os.makedirs(os.path.dirname(new), exist_ok=True)
+        shutil.move(f["path"], new)  # the library can be another disk, so no os.rename
+        # a destination that holds the Jellyfin library keeps the file listed under it
+        target = next((t["id"] for t in s["targets"] if new.startswith(t["path"].rstrip("/") + "/")), "jellyfin")
+        store.x("UPDATE files SET path=?, target=? WHERE id=?", new, target, file_id)
+        store.take_path(new, file_id)
+        for a, b in subs:
+            try:
+                shutil.move(a, b)
+            except OSError as e:
+                warnings.append(f"Subtitle {os.path.basename(a)} stayed behind: {e.strerror}.")
+    if s["jellyfin_url"] and s["jellyfin_key"]:
+        try:
+            jellyfin.refresh(s["jellyfin_url"], s["jellyfin_key"])
+        except Exception as e:
+            warnings.append(jellyfin.why("Jellyfin", e))
+    else:
+        warnings.append("Jellyfin URL or API key is missing in Settings, so Jellyfin was not told to rescan.")
+    if s["bazarr_url"] and s["bazarr_key"]:
+        try:
+            jellyfin.bazarr(s["bazarr_url"], s["bazarr_key"], body["kind"])
+        except Exception as e:
+            warnings.append(jellyfin.why("Bazarr", e))
+    return {"file": get_file(file_id), "warnings": warnings}
 
 
 @app.delete("/api/files/{file_id}")

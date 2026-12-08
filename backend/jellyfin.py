@@ -1,7 +1,11 @@
 """Send to Jellyfin: guess what a file is from its name, name it the way Jellyfin wants, tell Jellyfin (and Bazarr)."""
 
+import json
 import os
 import re
+import urllib.error
+import urllib.parse
+import urllib.request
 
 SUBS = (".srt", ".ass", ".ssa", ".vtt", ".sub", ".idx", ".sup")
 # release tags: from the first of these on, the rest of a scene-style name is no title
@@ -61,7 +65,7 @@ def target_path(d, ext):
     movies/Title (Year) [tmdbid-1]/Title (Year).mkv, shows/Title (Year) [tmdbid-1]/Season 01/Title S01E02 - Name.mkv"""
     title = clean(d.get("title"))
     if not title:
-        raise ValueError("a title is needed")
+        raise ValueError("A title is needed")
     year = d.get("year") and number(d["year"], "Year", 1870, 2200)
     tmdb = d.get("tmdb") and number(d["tmdb"], "TMDB id", 1, 10**9)
     name = title + (f" ({year})" if year else "")
@@ -69,7 +73,7 @@ def target_path(d, ext):
     if d.get("kind") == "movie":
         return f"movies/{folder}/{name}{ext}"
     if d.get("kind") != "series":
-        raise ValueError("pick Movie or Series")
+        raise ValueError("Pick Movie or Series")
     s, e = number(d.get("season"), "Season", 0, 999), number(d.get("episode"), "Episode", 0, 9999)
     episode = clean(d.get("episode_title"))
     return f"shows/{folder}/Season {s:02}/{title} S{s:02}E{e:02}" + (f" - {episode}" if episode else "") + ext
@@ -79,3 +83,50 @@ def sidecars(path):
     """Subtitles next to a video under the same name (Film.srt, Film.en.forced.srt): what follows the name."""
     folder, stem = os.path.split(os.path.splitext(path)[0])
     return [n[len(stem):] for n in sorted(os.listdir(folder or ".")) if n.startswith(stem + ".") and n.lower().endswith(SUBS)]
+
+
+# ---------- the services around it ----------
+def call(url, headers, method="GET"):
+    with urllib.request.urlopen(urllib.request.Request(url, method=method, headers=headers), timeout=15) as r:
+        body = r.read()
+    return json.loads(body) if body else None
+
+
+def why(service, e):
+    """A failed call in plain words."""
+    if isinstance(e, urllib.error.HTTPError):
+        return f"{service} answered {e.code}" + (": check its API key in Settings." if e.code in (401, 403) else ".")
+    return f"{service} is not reachable ({getattr(e, 'reason', e)}). Check its URL in Settings."
+
+
+def tmdb_search(key, kind, query, year=None):
+    params = {"query": query}
+    if year:
+        params["year" if kind == "movie" else "first_air_date_year"] = year
+    headers = {"Accept": "application/json"}
+    if key.startswith("eyJ"):  # a v4 read access token rather than a v3 key
+        headers["Authorization"] = "Bearer " + key
+    else:
+        params["api_key"] = key
+    url = f"https://api.themoviedb.org/3/search/{'movie' if kind == 'movie' else 'tv'}?" + urllib.parse.urlencode(params)
+    return [
+        {
+            "id": r["id"],
+            "title": r.get("title") or r.get("name"),
+            "year": int(date[:4]) if (date := r.get("release_date") or r.get("first_air_date")) else None,
+            "poster": r.get("poster_path") and "https://image.tmdb.org/t/p/w185" + r["poster_path"],
+        }
+        for r in call(url, headers).get("results", [])[:12]
+    ]
+
+
+def refresh(url, key):
+    """Jellyfin scans all its libraries again (in the background; this returns at once)."""
+    call(url.rstrip("/") + "/Library/Refresh", {"Authorization": f'MediaBrowser Token="{key}"'}, "POST")
+
+
+def bazarr(url, key, kind):
+    """Bazarr only knows what Sonarr/Radarr tell it: sync with them, then search missing subtitles (both queued in Bazarr)."""
+    tasks = ("update_series", "wanted_search_missing_subtitles_series") if kind == "series" else ("update_movies", "wanted_search_missing_subtitles_movies")
+    for task in tasks:
+        call(url.rstrip("/") + "/api/system/tasks?taskid=" + task, {"X-API-KEY": key}, "POST")
