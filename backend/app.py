@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 
 import jellyfin
 import store
+import subsync
 import worker
 
 WEB = Path(__file__).parent.parent / "web" / "dist"
@@ -352,6 +353,8 @@ def send_to_jellyfin(file_id: int, body: dict):
                 shutil.move(a, b)
             except OSError as e:
                 warnings.append(f"Subtitle {os.path.basename(a)} stayed behind: {e.strerror}.")
+    # subtitles that came along now, Jellyfin's downloaded ones as they arrive
+    threading.Thread(target=subsync.watch, args=(new,), daemon=True).start()
     if s["jellyfin_url"] and s["jellyfin_key"]:
         try:
             jellyfin.refresh(s["jellyfin_url"], s["jellyfin_key"])

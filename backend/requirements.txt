@@ -3,5 +3,6 @@ uvicorn
 python-multipart
 yt-dlp[default]
 mutagen
+ffsubsync
 # shortcut: 1.46.0 breaks fastapi telemetry (get_logger TypeError, every request 500s); drop once fastapi fixes it
 opentelemetry-api<1.46

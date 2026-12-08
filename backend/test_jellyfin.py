@@ -34,4 +34,21 @@ d = tempfile.mkdtemp()
 for n in ("Film.mkv", "Film.srt", "Film.en.forced.srt", "Film.nfo", "Film 2.srt", "Film.en.vtt"):
     open(os.path.join(d, n), "w").close()
 assert jellyfin.sidecars(os.path.join(d, "Film.mkv")) == [".en.forced.srt", ".en.vtt", ".srt"]
+
+# watching for Jellyfin's downloads: only new text subtitles of this video, once they stop changing
+import subsync
+
+video = os.path.join(d, "Film.mkv")
+done = set(jellyfin.sidecars(video))  # there before: synced right away, not again
+assert subsync.ready(video, done, {}) == ([], {})
+for n, text in (("Film.deu.srt", "1"), ("Film.en.srt", ""), ("Film.de.sup", "1"), ("Other.deu.srt", "1")):
+    open(os.path.join(d, n), "w").write(text)
+new, last = subsync.ready(video, done, {})
+assert new == [] and sorted(last) == [".deu.srt", ".en.srt"]  # first sight: may still be written
+new, last = subsync.ready(video, done, last)
+assert new == [".deu.srt"]  # unchanged since; the empty one waits for content
+open(os.path.join(d, "Film.en.srt"), "w").write("1")
+new, last = subsync.ready(video, done | {".deu.srt"}, last)
+assert new == [] and list(last) == [".en.srt"]  # it just changed
+assert subsync.ready(video, done | {".deu.srt"}, last)[0] == [".en.srt"]
 print("ok")

@@ -6,7 +6,7 @@ COPY web/ ./
 RUN npm run build
 
 FROM python:3.13-alpine
-# ffmpeg: merging, audio extraction, clips, embedding; deno: yt-dlp needs a JS runtime for YouTube
+# ffmpeg: merging, audio extraction, clips, embedding, subtitle sync (ffsubsync); deno: yt-dlp needs a JS runtime for YouTube
 RUN apk add --no-cache ffmpeg deno
 WORKDIR /app
 COPY backend/requirements.txt backend/
