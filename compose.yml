@@ -17,3 +17,4 @@ services:
       # - /path/to/media/music:/mnt/music
       # Send to Jellyfin moves files into the library Jellyfin reads (movies/, shows/ in it):
       # - /path/to/jellyfin/media:/mnt/jellyfin
+      # - /path/to/other/disk:/mnt/jellyfin-ext   # optional overflow: used once /mnt/jellyfin has < JELLYFIN_MIN_FREE_GB (100) free

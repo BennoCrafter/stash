@@ -49,6 +49,9 @@ FIELDS = [
 ]
 # Jellyfin's library, with movies/ and shows/ in it
 JELLYFIN = ROOT / "jellyfin"
+# optional second library folder (another disk), used once JELLYFIN has less than JELLYFIN_MIN_FREE left
+JELLYFIN_OVERFLOW = ROOT / "jellyfin-ext"
+JELLYFIN_MIN_FREE = int(os.environ.get("JELLYFIN_MIN_FREE_GB", "100")) * 10**9
 
 DEFAULTS = {
     "targets": [{"id": "downloads", "name": "Downloads", "path": str(ROOT / "downloads")}],

@@ -319,6 +319,15 @@ def tmdb(kind: str, query: str, year: str = ""):
         raise HTTPException(502, jellyfin.why("TMDB", e))
 
 
+def jellyfin_library(path, size):
+    """The library folder a file goes to: the one it is already in, else the main one while it keeps
+    JELLYFIN_MIN_FREE free after the move, else the overflow disk."""
+    libs = [lib for lib in (store.JELLYFIN, store.JELLYFIN_OVERFLOW) if lib.is_dir() and store.mounted(lib)]
+    if not libs:
+        raise HTTPException(400, f"There is no Jellyfin library at {store.JELLYFIN}. Mount it there in compose.yml.")
+    return jellyfin.pick_library(path, size, libs, lambda lib: shutil.disk_usage(lib).free, store.JELLYFIN_MIN_FREE)
+
+
 @app.post("/api/files/{file_id}/jellyfin")
 def send_to_jellyfin(file_id: int, body: dict):
     """Moves the file (and its subtitles) into the Jellyfin library under Jellyfin's naming, then lets Jellyfin know.
@@ -332,9 +341,7 @@ def send_to_jellyfin(file_id: int, body: dict):
         return {"path": rel}
     if not f["exists"]:
         raise HTTPException(410, "file is gone")
-    lib = store.JELLYFIN
-    if not lib.is_dir() or not store.mounted(lib):
-        raise HTTPException(400, f"There is no Jellyfin library at {lib}. Mount it there in compose.yml.")
+    lib = jellyfin_library(f["path"], os.path.getsize(f["path"]))
     new = str(lib / rel)
     stem, new_stem = os.path.splitext(f["path"])[0], os.path.splitext(new)[0]
     subs = [(stem + x, new_stem + x) for x in jellyfin.sidecars(f["path"])]

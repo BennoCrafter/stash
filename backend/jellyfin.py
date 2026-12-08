@@ -79,6 +79,14 @@ def target_path(d, ext):
     return f"shows/{folder}/Season {s:02}/{title} S{s:02}E{e:02}" + (f" - {episode}" if episode else "") + ext
 
 
+def pick_library(path, size, libs, free, min_free):
+    """libs in order of preference: the one the file is already in, else the first that keeps min_free
+    after taking size bytes, else the last one."""
+    if inside := next((lib for lib in libs if path.startswith(str(lib) + "/")), None):
+        return inside
+    return next((lib for lib in libs if free(lib) - size >= min_free), libs[-1])
+
+
 def sidecars(path):
     """Subtitles next to a video under the same name (Film.srt, Film.en.forced.srt): what follows the name."""
     folder, stem = os.path.split(os.path.splitext(path)[0])

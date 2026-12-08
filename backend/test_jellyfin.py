@@ -52,3 +52,11 @@ new, last = subsync.ready(video, done | {".deu.srt"}, last)
 assert new == [] and list(last) == [".en.srt"]  # it just changed
 assert subsync.ready(video, done | {".deu.srt"}, last)[0] == [".en.srt"]
 print("ok")
+
+# internal disk first, the overflow disk once the internal one would drop below the minimum
+space = {"/mnt/jellyfin": 150, "/mnt/jellyfin-ext": 3000}
+libs = ["/mnt/jellyfin", "/mnt/jellyfin-ext"]
+assert jellyfin.pick_library("/mnt/downloads/a.mkv", 10, libs, space.get, 100) == "/mnt/jellyfin"
+assert jellyfin.pick_library("/mnt/downloads/a.mkv", 60, libs, space.get, 100) == "/mnt/jellyfin-ext"
+assert jellyfin.pick_library("/mnt/jellyfin-ext/shows/x.mkv", 10, libs, space.get, 100) == "/mnt/jellyfin-ext"
+assert jellyfin.pick_library("/mnt/downloads/a.mkv", 60, ["/mnt/jellyfin"], space.get, 100) == "/mnt/jellyfin"
