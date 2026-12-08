@@ -13,6 +13,10 @@ A clean self-hosted web UI for [yt-dlp](https://github.com/yt-dlp/yt-dlp): paste
   re-download for failed or deleted jobs. Three layouts: form fixed, scrolling, or side by side.
 - **Library**: fuzzy search, filters by type, destination, date and status, space used per folder, select
   and delete in bulk; play in the browser (a spinning record for audio), save to device, rename.
+- **Send to Jellyfin**: a library video becomes a movie or an episode in your Jellyfin library. Title, year and
+  episode are guessed from the file name, a TMDB search with posters makes them exact; the file (and its subtitles)
+  moves to `/mnt/jellyfin/movies/Title (Year) [tmdbid-…]/…` or `/mnt/jellyfin/shows/…/Season 01/…`, then Jellyfin
+  rescans and Bazarr (optional) looks for subtitles. Set the Jellyfin URL and the API keys in *Settings*.
 - **Statistics**: downloads per day, sources, video vs. audio, space per destination, job outcomes.
 - **Backgrounds**: built-in palettes or your own: pattern, colours, grain, an image.
 - **Phone**: installable app with a share target (Android: *Share → Stash* queues the link). Installing needs
@@ -45,6 +49,7 @@ Open `http://<host>:8005`. Data (settings, history, cookies, cache) lives in `./
 cd backend && pip install -r requirements.txt && STASH_DATA=../data STASH_ROOT=../mnt python3 app.py
 cd web && npm i && npm run dev       # proxies /api to :8005 (API=http://host:port for another server)
 python3 backend/test_worker.py       # option → yt-dlp args self-check
+python3 backend/test_jellyfin.py     # file name guess → Jellyfin name self-check
 ```
 
 The screenshots come from a demo instance with made-up downloads. To take them again (needs Chrome, ffmpeg

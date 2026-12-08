@@ -15,3 +15,5 @@ services:
       - ${MEDIA:-./media}:/mnt
       # - /path/to/media/movies:/mnt/movies
       # - /path/to/media/music:/mnt/music
+      # Send to Jellyfin moves files into the library Jellyfin reads (movies/, shows/ in it):
+      # - /path/to/jellyfin/media:/mnt/jellyfin
