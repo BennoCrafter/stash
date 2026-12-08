@@ -1,5 +1,5 @@
 import { createResource, createSignal, createMemo, For, Show, onCleanup } from "solid-js";
-import { mdiDownload, mdiPencil, mdiTrashCanOutline, mdiMagnify, mdiFolderOutline, mdiCellphone, mdiMusicNote, mdiFileVideoOutline, mdiCheckboxMultipleMarkedOutline, mdiClose, mdiFilterRemoveOutline, mdiFilterVariant, mdiFolderMoveOutline, mdiTelevisionPlay } from "@mdi/js";
+import { mdiDownload, mdiPencil, mdiTrashCanOutline, mdiMagnify, mdiFolderOutline, mdiCellphone, mdiMusicNote, mdiFileVideoOutline, mdiCheckboxMultipleMarkedOutline, mdiClose, mdiFilterRemoveOutline, mdiFilterVariant, mdiFolderMoveOutline, mdiTelevisionPlay, mdiSubtitlesOutline } from "@mdi/js";
 import { api, say, bytes, saveToDevice } from "./api";
 import { settings, jobs, setPlaying } from "./state";
 import { t, lang } from "./i18n";
@@ -145,6 +145,19 @@ export default function Library() {
         swap(f.id, f);
         say(`${f.name}: ${e.message}`, true);
       }
+    }
+  }
+
+  async function syncSubs(f) {
+    say(t("Syncing subtitles… this takes a minute or two."));
+    try {
+      const r = await api(`/files/${f.id}/subsync`, { method: "POST" });
+      const failed = r.filter((x) => x.error);
+      if (!r.length) say(t("There are no subtitles next to this file."), true);
+      else if (failed.length) say(failed.map((x) => `${x.name}: ${x.error}`).join("\n"), true);
+      else say(t("{n} subtitles synced").replace("{n}", r.length));
+    } catch (e) {
+      say(e.message, true);
     }
   }
 
@@ -311,6 +324,7 @@ export default function Library() {
                     f.exists && !f.moving && { icon: mdiPencil, label: t("Rename"), run: () => setEditing(f.id) },
                     f.exists && !f.moving && { icon: mdiFolderMoveOutline, label: t("Move"), run: () => move([f]) },
                     f.exists && !f.moving && kindOf(f) === "video" && { icon: mdiTelevisionPlay, label: t("Send to Jellyfin"), run: () => setSending(f) },
+                    f.exists && !f.moving && kindOf(f) === "video" && { icon: mdiSubtitlesOutline, label: t("Sync subtitles"), run: () => syncSubs(f) },
                     !f.moving && { icon: mdiTrashCanOutline, label: t("Delete"), run: () => remove([f]), danger: true },
                   ].filter(Boolean)}
                 />

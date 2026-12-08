@@ -365,6 +365,15 @@ def send_to_jellyfin(file_id: int, body: dict):
     return {"file": get_file(file_id), "warnings": warnings}
 
 
+@app.post("/api/files/{file_id}/subsync")
+def sync_subtitles(file_id: int):
+    """Syncs every subtitle next to the file to its audio, now (takes a while: ffsubsync listens to the whole file)."""
+    f = get_file(file_id)
+    if not f["exists"]:
+        raise HTTPException(410, "file is gone")
+    return subsync.sync_all(f["path"])
+
+
 @app.delete("/api/files/{file_id}")
 def delete_file(file_id: int):
     f = get_file(file_id)
