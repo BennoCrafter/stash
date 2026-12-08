@@ -1,4 +1,4 @@
-"""Send to Jellyfin: guess what a file is from its name, name it the way Jellyfin wants, tell Jellyfin (and Bazarr)."""
+"""Send to Jellyfin: guess what a file is from its name, name it the way Jellyfin wants, tell Jellyfin."""
 
 import json
 import os
@@ -124,9 +124,3 @@ def refresh(url, key):
     """Jellyfin scans all its libraries again (in the background; this returns at once)."""
     call(url.rstrip("/") + "/Library/Refresh", {"Authorization": f'MediaBrowser Token="{key}"'}, "POST")
 
-
-def bazarr(url, key, kind):
-    """Bazarr only knows what Sonarr/Radarr tell it: sync with them, then search missing subtitles (both queued in Bazarr)."""
-    tasks = ("update_series", "wanted_search_missing_subtitles_series") if kind == "series" else ("update_movies", "wanted_search_missing_subtitles_movies")
-    for task in tasks:
-        call(url.rstrip("/") + "/api/system/tasks?taskid=" + task, {"X-API-KEY": key}, "POST")

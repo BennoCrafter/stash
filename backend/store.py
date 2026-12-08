@@ -46,11 +46,6 @@ FIELDS = [
     {"section": "jellyfin", "key": "tmdb_key", "type": "text", "default": "", "secret": True,
      "label": ["TMDB API key", "TMDB-API-Schlüssel"],
      "hint": ["For looking up titles: themoviedb.org → Settings → API", "Zum Nachschlagen von Titeln: themoviedb.org → Einstellungen → API"]},
-    {"section": "jellyfin", "key": "bazarr_url", "type": "text", "default": "", "placeholder": "optional",
-     "label": ["Bazarr URL", "Bazarr-URL"]},
-    {"section": "jellyfin", "key": "bazarr_key", "type": "text", "default": "", "secret": True,
-     "label": ["Bazarr API key", "Bazarr-API-Schlüssel"],
-     "hint": ["Optional: Bazarr then looks for subtitles", "Optional: Bazarr sucht dann Untertitel"]},
 ]
 # Jellyfin's library, with movies/ and shows/ in it
 JELLYFIN = ROOT / "jellyfin"

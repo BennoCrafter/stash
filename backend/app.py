@@ -320,7 +320,7 @@ def tmdb(kind: str, query: str, year: str = ""):
 
 @app.post("/api/files/{file_id}/jellyfin")
 def send_to_jellyfin(file_id: int, body: dict):
-    """Moves the file (and its subtitles) into the Jellyfin library under Jellyfin's naming, then lets Jellyfin and Bazarr know.
+    """Moves the file (and its subtitles) into the Jellyfin library under Jellyfin's naming, then lets Jellyfin know.
     With "preview" it only says where the file would go."""
     f = get_file(file_id)
     try:
@@ -359,11 +359,6 @@ def send_to_jellyfin(file_id: int, body: dict):
             warnings.append(jellyfin.why("Jellyfin", e))
     else:
         warnings.append("Jellyfin URL or API key is missing in Settings, so Jellyfin was not told to rescan.")
-    if s["bazarr_url"] and s["bazarr_key"]:
-        try:
-            jellyfin.bazarr(s["bazarr_url"], s["bazarr_key"], body["kind"])
-        except Exception as e:
-            warnings.append(jellyfin.why("Bazarr", e))
     return {"file": get_file(file_id), "warnings": warnings}
 
 
